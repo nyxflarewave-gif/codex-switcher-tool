@@ -16,17 +16,17 @@ English &nbsp;·&nbsp; <a href="README.ru.md"><strong>Русский</strong></a
 
 ![Codex accounts with five-hour and weekly balances](media/accounts-en.png)
 
-## All your accounts in one window
+## Codex usage limits at a glance
 
-Whether you have 10 accounts or 1,000, keep them in one list. Pin favorites to the front and see which accounts still have quota.
+Keep 10 or 1,000 ChatGPT accounts in one window. Each card shows how much of your five-hour and weekly quota is left. Select a card to see when each limit resets.
 
 | Feature | How it works |
 | --- | --- |
 | **Quick sign-in** | Copy the link and sign in through your browser. Switcher Tool automatically saves the sign-in token. |
 | **Automatic import** | Already signed in to Codex? Switcher Tool adds the profile it finds at startup. |
-| **Sort by quota** | Bring accounts with the most quota left to the front in one click. Compare five-hour and weekly balances on each card. |
+| **Sort by quota** | Sort by remaining five-hour quota in one click. If two accounts are tied, the one with more weekly quota comes first. |
 | **Drag and drop** | Drag cards into place. Scroll with the mouse wheel while holding a card to move it farther. |
-| **Pin favorites** | Click the pin to keep an account at the front, even after sorting or restarting. |
+| **Pin favorites** | Pin the profiles you use most. They stay at the front when you sort the rest or restart the app. |
 | **Manual switching** | Open a card and click **Select**. You stay signed in while the session is valid. |
 | **Auto-switch accounts** | When you hit a limit, Switcher Tool switches to an account with quota left. |
 | **Auto-resume projects** | Skip typing “Continue” in every chat. After a switch or reset, Switcher Tool sends it once to each eligible chat that stopped at the limit. |
