@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>SwitcherTool.ico</ApplicationIcon>
+    <AssemblyName>SwitcherTool</AssemblyName>
+    <Product>Switcher Tool</Product>
+    <Title>Switcher Tool</Title>
+    <AssemblyTitle>Switcher Tool</AssemblyTitle>
+    <Description>Windows account switcher and quota monitor for Codex</Description>
+    <RootNamespace>SwitcherTool</RootNamespace>
+    <Version>1.9.27</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Deterministic>true</Deterministic>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="SwitcherTool.ico" />
+    <Resource Include="BrandMark.png" />
+    <Resource Include="Fonts/*.ttf" />
+    <EmbeddedResource Include="Strings.en.json" WithCulture="false" LogicalName="SwitcherTool.Strings.en.json" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+
+  </ItemGroup>
+</Project>

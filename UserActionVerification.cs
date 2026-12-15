@@ -1,0 +1,174 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace SwitcherTool;
+
+public partial class MainWindow
+{
+    internal static async Task VerifyUserActions(string root, JsonObject first, JsonObject second,
+        Action<FrameworkElement,string,double> capture)
+    {
+        var path = Path.Combine(root, "action-" + Guid.NewGuid().ToString("N"));
+        var store = new ProfileStore(path, Path.Combine(path, "codex", "auth.json"));
+        store.SetAutoRestart(true);
+        var original = store.Add(first);
+        var other = store.Add(second);
+        store.Activate(original);
+        var now = DateTimeOffset.UtcNow;
+        var sample = new UsageInfo("plus", new Limit(18000, 100, now.AddMinutes(25)),
+            new Limit(604800, 70, now.AddDays(1)), 0, [], now, false);
+        original.Usage = sample;
+        var view = new MainWindow(store, preview: true,
+            readUsage: _ => Task.FromResult(sample with { Short = new(18000, 5, null), Allowed = true }))
+            { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000 };
+        view.Show();
+        Click(view.AddAccountButton);
+        Verify(view.ImportOverlay.IsVisible && view.replacement == null, "add opens blank form");
+        Click(view.CloseImportButton);
+        Click(view.ReplaceButton);
+        Verify(view.ImportOverlay.IsVisible && view.replacement == original, "replace opens selected profile");
+        Click(view.CloseImportButton);
+        view.ShowDevicePreview();
+        Verify(view.DevicePrompt.IsVisible && !view.SignInMethods.IsVisible, "device code prompt");
+        Click(view.CloseImportButton);
+        Verify(view.DeviceCodeLabel.Text == "" && view.replacement == null && view.MainArea.IsEnabled, "closing clears device state");
+
+        view.AutoResumeBox.IsChecked = true;
+        store.SetLanguage("ru");
+        var restored = new ProfileStore(path, store.ActivePath);
+        restored.Load();
+        Verify(restored.AutoResume, "resume setting survives language selection");
+        view.observingSince = now.AddSeconds(-10);
+        var owner = ProfileStore.TryInfo(original)!;
+        var stop = new ResumeRequest(original.Id, owner.Identity, owner.AccountId!, Guid.NewGuid(), Guid.NewGuid(),
+            view.observingSince, now, now.AddMinutes(25));
+        Verify(ResumeRequest.ResetTime(sample, now) == stop.ResetAt &&
+            ResumeRequest.ResetTime(sample with { Week = new(604800, 100, now.AddDays(2)) }, now) == now.AddDays(2) &&
+            ResumeRequest.ResetTime(sample with { Short = null }, now) == null, "later of two resets and missing data");
+        var fresh = sample with { Allowed = true, Short = new(18000, 0, now.AddHours(5)), CheckedAt = stop.ResetAt };
+        Verify(!stop.Ready(sample, now) && !stop.Ready(fresh, now) && !stop.Ready(fresh with { Allowed = false }, stop.ResetAt)
+            && !stop.Ready(fresh with { Week = null }, stop.ResetAt)
+            && !stop.Ready(fresh with { CheckedAt = now }, stop.ResetAt) && stop.Ready(fresh, stop.ResetAt)
+            && !stop.Ready(fresh, stop.ResetAt.AddHours(2)), "wait for fresh available quota on both windows");
+
+        var db = CreateChatFixture(path, stop);
+        var choices = ResumeAfterReset.Detect(db, stop.ProfileId, owner.Identity, stop.Account, stop.Since, now, stop.ResetAt);
+        Verify(ResumeAfterReset.Detect(db, stop.ProfileId, owner.Identity, stop.Account, now.AddSeconds(1),
+            now.AddMinutes(5), stop.ResetAt).Count == 0, "no retroactive resume before observation began");
+        Verify(choices.Count == 1 && choices[0].Thread == stop.Thread && ResumeAfterReset.StillStopped(db, stop)
+            && !ResumeAfterReset.StillStopped(db, stop with { Account = "other" })
+            && !ResumeAfterReset.StillStopped(db, stop with { Turn = Guid.NewGuid() }), "only same account and stopped turn");
+        int deliveries = 0;
+        Task<bool> Yes() => Task.FromResult(true);
+        foreach (var language in new[] { "en", "ru" })
+        {
+            store.SetLanguage(language);
+            view.ApplyLanguage();
+            view.Render();
+            view.SetIdleStatus();
+            view.SettingsOpen = true;
+            view.UpdateLayout();
+            capture(view, Path.Combine(root, "resume-" + language + ".png"), 120);
+            view.SettingsOpen = false;
+            view.RememberStops(choices);
+            view.RememberStops(choices);
+            Verify(view.waiting.Count == 1 && view.waiting[stop.Thread] == stop, "repeat observation produces a single request");
+            async Task<bool> Queue(Guid chat, string text)
+            {
+                var command = ResumeAfterReset.Command("codex.exe", db, chat, text);
+                Verify(chat == stop.Thread && text == (language == "ru" ? "Продолжай" : "Continue")
+                    && command.ArgumentList.SequenceEqual(new[]{"queue", "--thread", chat.ToString(), "--message=" + text}),
+                    "one localized message in the exact requested chat");
+                deliveries++;
+                await Task.Yield();
+                return true;
+            }
+            var before = deliveries;
+            Verify(await view.TryResume(stop, Yes, () => Task.FromResult(false), Queue) == ResumeOutcome.Waiting
+                && deliveries == before, "unloaded chat cannot receive a message");
+            var attempt = view.TryResume(stop, Yes, Yes, Queue);
+            await view.TryResume(stop, Yes, Yes, Queue);
+            Verify(await attempt == ResumeOutcome.Queued && view.waiting.Count == 0 && deliveries == before + 1,
+                "double trigger submits once");
+            view.handledTurns.Clear();
+            view.RememberStops(choices);
+            int reads = 0;
+            Verify(await view.TryResume(stop, () => Task.FromResult(++reads == 1), Yes, Queue) == ResumeOutcome.Cancelled
+                && deliveries == before + 1, "manual continuation before dispatch cancels the request");
+            view.handledTurns.Clear();
+            view.RememberStops(choices);
+            Verify(await view.TryResume(stop, Yes, Yes, (_, _) => throw new IOException("lost confirmation")) == ResumeOutcome.Unconfirmed
+                && view.waiting.Count == 0, "no retry after ambiguous delivery");
+            view.RememberStops(choices);
+            Verify(view.waiting.Count == 0, "rediscovery after a lost receipt cannot retry");
+            view.handledTurns.Clear();
+        }
+        var receipt = $"Queued message {Guid.NewGuid()} for thread {stop.Thread}.";
+        Verify(ResumeAfterReset.Accepted(stop.Thread, 0, receipt) && !ResumeAfterReset.Accepted(Guid.NewGuid(), 0, receipt)
+            && !ResumeAfterReset.Accepted(stop.Thread, 1, receipt), "receipt matches thread and exit status");
+        FixtureSql(Path.Combine(db, "queue_1.sqlite"), $"INSERT INTO queued_items VALUES('queued','{stop.Thread}')");
+        Verify(!ResumeAfterReset.StillStopped(db, stop), "existing queued input blocks continuation");
+        FixtureSql(Path.Combine(db, "queue_1.sqlite"), "DELETE FROM queued_items");
+        FixtureSql(Path.Combine(db, "thread_history_1.sqlite"), $"INSERT INTO thread_turns VALUES('{stop.Thread}','{Guid.NewGuid()}',2,'inProgress',NULL,NULL)");
+        Verify(!ResumeAfterReset.StillStopped(db, stop), "newer active turn supersedes the old stop");
+
+        view.RememberStops(choices);
+        Verify(view.waiting.Count == 1, "pending before selection");
+        Click(view.cards[other].Button);
+        Verify(view.selected == other && view.ActivateButton.IsEnabled && store.AppliedIdentity() == owner.Identity, "card selection only previews");
+        int closes = 0, opens = 0;
+        var exit = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<CodexRestartResult> Restart(Action save, Action opening) => CodexDesktopRestart.Switch(save, opening,
+            () => { closes++; return exit.Task; }, () => { opens++; return Task.FromResult(true); });
+        var select = view.SelectCurrent(Restart, () => true);
+        await view.SelectCurrent(Restart, () => true);
+        Verify(closes == 1 && opens == 0 && !view.ActivateButton.IsEnabled, "ignore a double click during shutdown");
+        exit.SetResult(true);
+        await select;
+        Verify(opens == 1 && closes == 1 && store.AppliedIdentity() == ProfileStore.IdentityOf(other)
+            && view.waiting.Count == 0 && !view.ActivateButton.IsEnabled && !view.busy,
+            "single restart, requested account, cancelled pending reminder");
+        Click(view.cards[original].Button);
+        exit = new TaskCompletionSource<bool>(); exit.SetResult(false);
+        await view.SelectCurrent(Restart, () => true);
+        Verify(closes == 2 && opens == 1 && store.AppliedIdentity() == ProfileStore.IdentityOf(other) &&
+            view.ActivateButton.IsEnabled && !view.busy, "failed close keeps prior account and enables retry");
+        view.AutoRestartBox.IsChecked = false;
+        await view.SelectCurrent(Restart, () => true);
+        Verify(closes == 2 && opens == 1 && store.AppliedIdentity() == owner.Identity, "manual selection without restart");
+        view.AutoResumeBox.IsChecked = false;
+        Verify(view.waiting.Count == 0 && !store.AutoResume, "disable resume clears pending work");
+        view.Close();
+    }
+
+    private static string CreateChatFixture(string root, ResumeRequest stop)
+    {
+        var db = Directory.CreateDirectory(Path.Combine(root, "synthetic-chats")).FullName;
+        FixtureSql(Path.Combine(db, "state_5.sqlite"), $"""
+            CREATE TABLE threads(id,name,title,archived,source,originator,model_provider,attached_thread_parent_id,creator_account_id,updated_at);
+            INSERT INTO threads VALUES('{stop.Thread}',NULL,'Example project',0,'vscode','Codex Desktop','openai',NULL,'fixture-account-1',1);
+            """);
+        FixtureSql(Path.Combine(db, "thread_history_1.sqlite"), $$"""
+            CREATE TABLE thread_turns(thread_id,turn_id,rollout_ordinal,status,error_json,completed_at);
+            INSERT INTO thread_turns VALUES('{{stop.Thread}}','{{stop.Turn}}',1,'failed','{"codexErrorInfo":"usageLimitExceeded"}',{{stop.ArmedAt.ToUnixTimeSeconds()}});
+            """);
+        FixtureSql(Path.Combine(db, "queue_1.sqlite"), "CREATE TABLE queued_items(id,thread_id)");
+        FixtureSql(Path.Combine(db, "goals_1.sqlite"), "CREATE TABLE thread_goals(thread_id,status)");
+        return db;
+    }
+
+    private static void FixtureSql(string file, string sql)
+    {
+        static byte[] Utf8(string s) => System.Text.Encoding.UTF8.GetBytes(s + "\0");
+        var result = sqlite3_open_v2(Utf8(file), out var db, 6, IntPtr.Zero);
+        try { Verify(result == 0 && sqlite3_exec(db, Utf8(sql), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) == 0, "create isolated SQLite fixture"); }
+        finally { if (db != IntPtr.Zero) sqlite3_close(db); }
+    }
+
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_open_v2(byte[] path, out IntPtr database, int flags, IntPtr vfs);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_exec(IntPtr database, byte[] sql, IntPtr callback, IntPtr user, IntPtr error);
+    [DllImport("winsqlite3.dll", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_close(IntPtr database);
+}

@@ -1,0 +1,27 @@
+param(
+    [string]$Executable = (Join-Path $PSScriptRoot 'dist\SwitcherTool.exe'),
+    [string]$Output = (Join-Path $PSScriptRoot 'test-output')
+)
+$ErrorActionPreference = 'Stop'
+$exe = (Get-Item -LiteralPath $Executable).FullName
+$root = Join-Path ([IO.Path]::GetFullPath($Output)) ([Guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($root) | Out-Null
+[IO.File]::WriteAllText((Join-Path $root 'empty.json'), '[]')
+foreach ($test in 'smoke','verify-release','verify-display','verify-notes-layout','ui-smoke') {
+    $dir = Join-Path $root $test
+    $arguments = '--' + $test + ' "' + $dir + '"'
+    if ($test -eq 'ui-smoke') { $arguments += ' "' + (Join-Path $root 'empty.json') + '"' }
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    if (!$process.WaitForExit(120000)) { throw "$test timed out" }
+    if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath "$dir\failure.txt")) { throw "$test failed. See $dir" }
+    $results = @(Get-ChildItem -LiteralPath $dir -File -Filter '*result*')
+    if (!$results.Count) { throw "$test returned no evidence" }
+    foreach ($result in $results) {
+        $value = Get-Content -LiteralPath $result.FullName -Raw
+        if ($result.Extension -eq '.json') {
+            if (($value | ConvertFrom-Json).Pass -ne $true) { throw "$test failed its assertions" }
+        } elseif ($value -notmatch '^PASS') { throw "$test failed its assertions" }
+    }
+    Write-Output "PASS $test"
+}
+Write-Output "Results in $root"

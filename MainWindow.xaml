@@ -1,0 +1,642 @@
+<?xml version="1.0" encoding="utf-8"?><Window x:Class="SwitcherTool.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:SwitcherTool" Title="Switcher Tool" Icon="SwitcherTool.ico" Width="790" Height="504" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize" Background="Transparent" AllowsTransparency="True" UseLayoutRounding="True" FontFamily="./Fonts/#Inter" FontSize="13" Foreground="#F0F2F0" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Auto">
+    <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="BrandMark.xaml" /></ResourceDictionary.MergedDictionaries><SolidColorBrush x:Key="Muted" Color="#A3A9A4" /><SolidColorBrush x:Key="Accent" Color="#BAF3A0" /><Style x:Key="KeyboardFocus" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Control">
+                        <Border CornerRadius="8" BorderThickness="1" BorderBrush="#9FC791" Margin="1" IsHitTestVisible="False"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style><Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#F0F2F0" />
+        </Style><Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+            <Setter Property="FontSize" Value="13" />
+        </Style><Style x:Key="ButtonBase" TargetType="Button">
+            <Setter Property="Background" Value="#191B1A" />
+            <Setter Property="Foreground" Value="#F0F2F0" />
+            <Setter Property="BorderBrush" Value="#303331" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+            <Setter Property="Height" Value="33" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" SnapsToDevicePixels="False" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".94" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".8" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".35" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style><Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+            <Setter Property="Background" Value="{StaticResource Accent}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="Foreground" Value="#111910" />
+        </Style><Style x:Key="QuietAction" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Foreground" Value="#A3A9A4" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1A1D1B" />
+                    <Setter Property="Foreground" Value="#F0F2F0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="PinProfile" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <!-- A full hit area with only the pin glyph painted, even after focus. -->
+                        <Grid x:Name="PinSurface" Background="Transparent">
+                            <ContentPresenter x:Name="Glyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RenderTransformOrigin="0.5,0.5" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Glyph" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="1.1" ScaleY="1.1" /></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Glyph" Property="Opacity" Value=".72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,-10,-10,0" />
+            <Setter Property="Foreground" Value="#89948C" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Viewbox Width="10" Height="10" IsHitTestVisible="False">
+                        <Canvas Width="14" Height="14" UseLayoutRounding="False">
+                            <Path x:Name="Head" Data="M6.1,1.3 L12.7,7.9 L11,8 L8.4,10.6 L8,12.6 L1.4,6 L3.4,5.6 L6,3 Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.55" StrokeLineJoin="Round" />
+                            <Path Data="M4.6,9.4 L1.2,12.8" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Canvas>
+                        </Viewbox>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding}" Value="on">
+                                <Setter TargetName="Head" Property="Fill" Value="{StaticResource Accent}" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="#DEECDC" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Foreground" Value="#DEECDC" />
+                </Trigger>
+                <Trigger Property="Content" Value="on">
+                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="DialogClose" TargetType="Button" BasedOn="{StaticResource QuietAction}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Canvas Width="12" Height="12" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                            <Path Data="M2,2 L10,10 M10,2 L2,10" Stroke="#E1E8E1" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Canvas>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style><Style x:Key="NotesAction" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+            <Style.Triggers>
+                <Trigger Property="local:MainWindow.NotesCopyConfirmed" Value="True">
+                    <Setter Property="Background" Value="#263A29" />
+                    <Setter Property="BorderBrush" Value="#81AC72" />
+                    <Setter Property="Foreground" Value="#BAF3A0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style><Style x:Key="NotesCopy" TargetType="Button" BasedOn="{StaticResource NotesAction}">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Canvas Width="16" Height="16" UseLayoutRounding="False">
+                            <Path x:Name="CopyGlyph" Data="M5,5 H13 V13 H5 Z M3,10 H2 V2 H10 V3" Stroke="#C2C9C2" StrokeThickness="1.2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <Path x:Name="CopyCheck" Data="M3,8 L6.5,11.5 L13,5" Stroke="#BAF3A0" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                        </Canvas>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Path=(local:MainWindow.NotesCopyConfirmed), RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                <Setter TargetName="CopyGlyph" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="CopyCheck" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style><Style x:Key="NotesText" TargetType="TextBox">
+            <Setter Property="Background" Value="#111412" />
+            <Setter Property="Foreground" Value="#F0F2F0" />
+            <Setter Property="CaretBrush" Value="#BAF3A0" />
+            <Setter Property="BorderBrush" Value="#414942" />
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="MaxLength" Value="512" />
+        <Setter xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="FieldSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7"><ScrollViewer x:Name="PART_ContentHost" /></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="FieldSurface" Property="BorderBrush" Value="#8CB67B" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="FieldSurface" Property="Opacity" Value=".45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Setter Property="MinHeight" Value="32" /><Setter Property="MaxHeight" Value="96" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="TextAlignment" Value="Left" /><Setter Property="HorizontalScrollBarVisibility" Value="Disabled" /><Setter Property="VerticalScrollBarVisibility" Value="Auto" /></Style><Style x:Key="NotesSecret" TargetType="PasswordBox">
+            <Setter Property="Background" Value="#111412" />
+            <Setter Property="Foreground" Value="#F0F2F0" />
+            <Setter Property="CaretBrush" Value="#BAF3A0" />
+            <Setter Property="BorderBrush" Value="#414942" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="MaxLength" Value="2048" />
+        <Setter xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Property="Template"><Setter.Value><ControlTemplate TargetType="PasswordBox"><Border x:Name="FieldSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7"><ScrollViewer x:Name="PART_ContentHost" /></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="FieldSurface" Property="BorderBrush" Value="#8CB67B" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="FieldSurface" Property="Opacity" Value=".45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter><Setter Property="PasswordChar" Value="•" /><Setter Property="FontSize" Value="13" /></Style><Style x:Key="WindowDot" TargetType="Button">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Canvas Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                <Ellipse x:Name="Dot" Width="26" Height="26" Fill="{TemplateBinding Background}" />
+                                <ContentPresenter Width="26" Height="26" />
+                            </Canvas>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Dot" Property="Opacity" Value=".86" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Dot" Property="Opacity" Value=".86" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Dot" Property="Opacity" Value=".69" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SettingsHint" TargetType="ToolTip">
+            <Setter Property="Placement" Value="Left" />
+            <Setter Property="HorizontalOffset" Value="-26" />
+            <Setter Property="VerticalOffset" Value="-14" />
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="#202521" BorderBrush="#414C42" BorderThickness="1" CornerRadius="9"
+                                Padding="12,9" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="23" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Canvas Width="15" Height="15" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        Margin="0,2,0,0" UseLayoutRounding="False">
+                                    <Ellipse Width="14" Height="14" Stroke="#B8EAA4" StrokeThickness="1.2"/>
+                                    <Ellipse Canvas.Left="6.1" Canvas.Top="3.3" Width="1.8" Height="1.8" Fill="#B8EAA4"/>
+                                    <Path Data="M7,6.9 V10" Stroke="#B8EAA4" StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                </Canvas>
+                                <TextBlock x:Name="HintText" Grid.Column="1" Text="{TemplateBinding Content}"
+                                           FontFamily="Segoe UI" FontSize="13" FontWeight="Normal" Foreground="#E8EEE7"
+                                           TextWrapping="Wrap" LineHeight="18" MaxWidth="288" />
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FooterToggle" TargetType="CheckBox">
+            <Setter Property="ToolTipService.InitialShowDelay" Value="350" />
+            <Setter Property="ToolTipService.BetweenShowDelay" Value="200" />
+            <Setter Property="ToolTipService.ShowDuration" Value="12000" />
+            <Setter Property="ToolTipService.ShowsToolTipOnKeyboardFocus" Value="True" />
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding ToolTip.Content, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="Foreground" Value="#C2C9C2" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+                <StackPanel Orientation="Horizontal" Background="Transparent" Height="25">
+                    <Border x:Name="CheckSurface" Width="12" Height="12" Margin="2,0,8,0" CornerRadius="3" Background="#222725" BorderBrush="#56605A" BorderThickness="1" VerticalAlignment="Center">
+                        <Path x:Name="CheckMark" Data="M2,5 L4,7 L8,3" Stroke="#172117" StrokeThickness="1.4" Width="10" Height="10" Stretch="None" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </Border>
+                    <ContentPresenter VerticalAlignment="Center" />
+                </StackPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="CheckSurface" Property="Background" Value="#BAF3A0" />
+                        <Setter TargetName="CheckSurface" Property="BorderBrush" Value="#BAF3A0" />
+                        <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="CheckSurface" Property="BorderBrush" Value="#FFFFFF" />
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Opacity" Value=".42" />
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style></ResourceDictionary></Window.Resources>
+    <Border x:Name="Frame" TextElement.FontFamily="Segoe UI" TextOptions.TextFormattingMode="Display" CornerRadius="18" Padding="1" Background="#101211">
+        <Grid>
+            <Grid x:Name="MainArea" Margin="23,0,23,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="56" />
+                    <RowDefinition Height="54" />
+                    <RowDefinition Height="145" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="31" />
+
+                </Grid.RowDefinitions>
+                <Grid MouseLeftButtonDown="DragCaption" Background="Transparent">
+                    <Button x:Name="CloseButton" Style="{StaticResource WindowDot}" Background="#FF625C" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-5,0" AutomationProperties.Name="{local:Tr Key='Скрыть в трей'}" Click="CloseWindow">
+                        <Canvas Width="26" Height="26">
+                            <Path Stroke="#642420" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M10,10 L16,16 M16,10 L10,16" />
+                        </Canvas>
+                    </Button>
+                    <Button x:Name="MinimizeButton" Style="{StaticResource WindowDot}" Background="#FFBE46" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-5,0,0,0" AutomationProperties.Name="{local:Tr Key='Свернуть'}" Click="MinimizeWindow">
+                        <Canvas Width="26" Height="26">
+                            <Path Stroke="#5A3A09" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M9.5,13 L16.5,13" />
+                        </Canvas>
+                    </Button>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" IsHitTestVisible="False">
+                        <Image Width="28" Height="28" Source="{StaticResource BrandSymbol}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                        <TextBlock x:Name="BrandTitle" FontFamily="./Fonts/#Inter" TextOptions.TextFormattingMode="Ideal" Text="Switcher Tool" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1">
+                    <Grid VerticalAlignment="Center" HorizontalAlignment="Left" Height="34">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="{local:Tr Key='Аккаунты'}" FontFamily="./Fonts/#Inter" TextOptions.TextFormattingMode="Ideal" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Background="#212522" CornerRadius="8" Margin="10,4,0,0" MinWidth="24" Height="23" Padding="6,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="CountLabel" Text="0" Style="{StaticResource Caption}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                        </Border>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="CheckAllButton" Content="{local:Tr Key='Обновить лимиты'}" Style="{StaticResource ButtonBase}" Click="CheckAll" Margin="0,0,8,0" />
+                        <Button x:Name="AddAccountButton" Content="{local:Tr Key='+ Добавить'}" Style="{StaticResource Primary}" Click="AddProfile" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid x:Name="CardBoard" Grid.Row="2" Margin="0,6,0,0" ClipToBounds="True">
+                    <ScrollViewer x:Name="CardScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" PanningMode="HorizontalOnly" Background="Transparent" PreviewMouseWheel="ScrollCards">
+                        <ScrollViewer.Resources>
+                            <Style TargetType="ScrollBar">
+                                <Setter Property="Height" Value="5" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ScrollBar">
+                                            <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                                <Track.DecreaseRepeatButton>
+                                                    <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" />
+                                                </Track.DecreaseRepeatButton>
+                                                <Track.Thumb>
+                                                    <Thumb Cursor="SizeWE">
+                                                        <Thumb.Template>
+                                                            <ControlTemplate TargetType="Thumb">
+                                                                <Border Height="4" VerticalAlignment="Center" Background="#56645A" CornerRadius="2" />
+                                                            </ControlTemplate>
+                                                        </Thumb.Template>
+                                                    </Thumb>
+                                                </Track.Thumb>
+                                                <Track.IncreaseRepeatButton>
+                                                    <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" />
+                                                </Track.IncreaseRepeatButton>
+                                            </Track>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ScrollViewer.Resources>
+                        <StackPanel x:Name="CardRow" Orientation="Horizontal" />
+                    </ScrollViewer>
+                    <Canvas IsHitTestVisible="False" ClipToBounds="True">
+                        <Rectangle x:Name="DropSlot" RadiusX="9" RadiusY="9" Stroke="#80A777" StrokeThickness="1" StrokeDashArray="3,3" Fill="#19221B" Visibility="Collapsed" />
+                        <Border x:Name="DragGhost" CornerRadius="8" Visibility="Collapsed" Opacity=".97">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#080C08" BlurRadius="18" ShadowDepth="5" Opacity=".65" />
+                            </Border.Effect>
+                            <ContentPresenter x:Name="DragGhostContent" />
+                        </Border>
+                    </Canvas>
+                    <Border x:Name="EmptyPanel" CornerRadius="12" BorderThickness="1" BorderBrush="#2A2D2B" Background="#151716" Margin="0,0,0,13" Visibility="Collapsed">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock x:Name="SystemAccount" TextAlignment="Center" FontWeight="SemiBold" MaxWidth="610" TextTrimming="CharacterEllipsis" Margin="0,0,0,7" Visibility="Collapsed" />
+                            <TextBlock Text="{local:Tr Key='Нажмите «+ Добавить» для входа.'}" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Grid.Row="3" Background="#151716" BorderBrush="#2A2D2B" BorderThickness="1" CornerRadius="12" Padding="15,12">
+                    <Grid>
+                        <StackPanel x:Name="NoSelection" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="{local:Tr Key='Выберите профиль'}" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <Grid x:Name="DetailPanel" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="43" />
+                                <RowDefinition Height="1" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Top" Margin="0,0,10,0">
+                                <TextBlock x:Name="ProfileTitle" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock x:Name="ProfileIdentity" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                <Button x:Name="CheckButton" Content="{local:Tr Key='Проверить'}" Style="{StaticResource ButtonBase}" Click="CheckCurrent" Margin="0,0,7,0" />
+                                <Button x:Name="ReplaceButton" Content="{local:Tr Key='Заменить'}" Style="{StaticResource ButtonBase}" Click="ReplaceProfile" Margin="0,0,7,0" />
+                                <Button x:Name="NotesButton" Style="{StaticResource ButtonBase}" Width="34" Padding="0" Margin="0,0,7,0" AutomationProperties.Name="{local:Tr Key='Заметки профиля'}" Click="OpenProfileNotes">
+                                    <Path Data="M3,1 H10 L14,5 V15 H3 Z M10,1 V5 H14 M6,8 H11 M6,11 H11" Width="15" Height="15" Stretch="Uniform" Stroke="#C2C9C2" StrokeThickness="1.15" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Button>
+                                <Button x:Name="DeleteButton" Style="{StaticResource ButtonBase}" Width="34" Padding="0" Margin="0,0,7,0" AutomationProperties.Name="{local:Tr Key='Удалить профиль'}" Click="RemoveProfile">
+                                    <Path Data="M1,4 H15 M5,4 V2 H11 V4 M3,4 L4,14 H12 L13,4 M6,7 V11 M10,7 V11" Stretch="Uniform" Width="14" Height="14" Stroke="#DAAAA6" StrokeThickness="1.15" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                </Button>
+                                <Button x:Name="ActivateButton" Content="{local:Tr Key='Выбрать'}" Style="{StaticResource Primary}" Click="Activate" />
+                            </StackPanel>
+                            </Grid>
+                            <Border Grid.Row="1" Background="#2A2D2B" />
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                <StackPanel x:Name="DetailRows" Margin="0,8,5,0" />
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <Grid x:Name="FooterArea" Grid.Row="4" Margin="1,3,1,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid VerticalAlignment="Center" Margin="0,0,16,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#A3A9A4" HorizontalAlignment="Left" />
+                        <TextBlock x:Name="StatusLabel" Grid.Column="1" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="SwitchNowButton" Grid.Column="1" HorizontalAlignment="Left" Cursor="Hand" Visibility="Collapsed" Click="SwitchNow" AutomationProperties.Name="{local:Tr Key='Пропустить отсчёт перед автосменой'}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="Transparent">
+                                        <ContentPresenter />
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <TextBlock Text="{Binding Text, ElementName=StatusLabel}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+                        </Button>
+                    </Grid>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="SettingsButton" Height="28" Padding="8,0" FontSize="13" Style="{StaticResource QuietAction}" Click="ToggleSettings" AutomationProperties.Name="{local:Tr Key='Настройки Switcher Tool'}">
+                            <StackPanel Orientation="Horizontal">
+                            <Canvas Width="16" Height="16" UseLayoutRounding="False">
+                                <Path Data="M2,5 H5 M9,5 H14 M2,11 H9 M13,11 H14" Stroke="#A3A9A4" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <Ellipse Canvas.Left="5" Canvas.Top="3" Width="4" Height="4" Stroke="#A3A9A4" StrokeThickness="1.2" />
+                                <Ellipse Canvas.Left="9" Canvas.Top="9" Width="4" Height="4" Stroke="#A3A9A4" StrokeThickness="1.2" />
+                            </Canvas>
+                            <TextBlock Text="{local:Tr Key='Настройки'}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center" Margin="7,0,0,0" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <Grid x:Name="SettingsOverlay" Visibility="Collapsed" Background="Transparent" PreviewKeyDown="SettingsKeyDown" KeyboardNavigation.TabNavigation="Cycle">
+                        <Border x:Name="SettingsPanel" Width="250" Background="#1A1D1B" BorderBrush="#373D38" BorderThickness="1" CornerRadius="12" Padding="16,14" TextElement.Foreground="#F0F2F0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,23,55">
+                            <StackPanel>
+                                <TextBlock Text="{local:Tr Key='Настройки'}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,7" />
+                                <CheckBox x:Name="AutoImportBox" Content="{local:Tr Key='Добавлять из Codex'}" Style="{StaticResource FooterToggle}" Checked="AutoImportChanged" Unchecked="AutoImportChanged">
+                                    <CheckBox.ToolTip>
+                                        <ToolTip Style="{StaticResource SettingsHint}" Content="{local:Tr Key='После входа в Codex новый профиль появится в списке автоматически.'}" />
+                                    </CheckBox.ToolTip>
+                                </CheckBox>
+                                <CheckBox x:Name="AutoResumeBox" Content="{local:Tr Key='Автопродолжение чатов'}" Style="{StaticResource FooterToggle}" Checked="AutoResumeChanged" Unchecked="AutoResumeChanged">
+                                    <CheckBox.ToolTip>
+                                        <ToolTip Style="{StaticResource SettingsHint}" Content="{local:Tr Key='Автоматически отправит «Продолжай» в чаты проектов.'}" />
+                                    </CheckBox.ToolTip>
+                                </CheckBox>
+                                <CheckBox x:Name="AutoRestartBox" Content="{local:Tr Key='Автосмена аккаунтов'}" Style="{StaticResource FooterToggle}" Checked="AutoRestartChanged" Unchecked="AutoRestartChanged">
+                                    <CheckBox.ToolTip>
+                                        <ToolTip Style="{StaticResource SettingsHint}" Content="{local:Tr Key='Система автоматически выберет аккаунт с доступным лимитом и переключится на него.'}" />
+                                    </CheckBox.ToolTip>
+                                </CheckBox>
+                                <Border Background="#343A35" Height="1" Margin="0,8,0,8" />
+                                <Button x:Name="SortCardsButton" Style="{StaticResource QuietAction}" Click="SortCardsOnce" Padding="0" Margin="-5,-3,-5,4" Height="29" AutomationProperties.Name="{local:Tr Key='Сортировка по лимитам'}" AutomationProperties.HelpText="{local:Tr Key='Разовая сортировка. Закреплённые останутся на месте.'}">
+                                    <Grid Width="216"><Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <Path HorizontalAlignment="Left" VerticalAlignment="Center" Width="16" Height="16" Stroke="#ADB8AF" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M4,2 V14 M1,11 L4,14 L7,11 M8,3 H15 M8,6.5 H13 M8,10 H11"/>
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" Text="{local:Tr Key='Сортировка по лимитам'}"/>
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="RuntimeButton" Style="{StaticResource QuietAction}" Click="ShowRuntimeSetup" Padding="0" Margin="-5,-3,-5,6" Height="29" AutomationProperties.Name="{local:Tr Key='Проверить установку Codex и CLI'}">
+                                    <Grid Width="216"><Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition/><ColumnDefinition Width="10"/></Grid.ColumnDefinitions>
+                                        <Path HorizontalAlignment="Left" VerticalAlignment="Center" Width="16" Height="16" Stroke="#ADB8AF" StrokeThickness="1.25" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M8,1.4 V10 M4.5,6.5 L8,10 L11.5,6.5 M2,10.5 V14 H14 V10.5"/>
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" Text="{local:Tr Key='Установка Codex &amp; CLI'}"/>
+                                        <Path Grid.Column="2" Stroke="#929E94" VerticalAlignment="Center" StrokeThickness="1.25" Data="M1,1 L5,5 L1,9"/>
+                                    </Grid>
+                                </Button>
+                                <UniformGrid Rows="1" Margin="0,4,0,0">
+                                    <Button x:Name="SystemButton" AutomationProperties.Name="{local:Tr Key='Язык Windows'}" Content="{local:Tr Key='Авто'}" Style="{StaticResource QuietAction}" Click="ChangeLanguage" Height="28" Margin="1,0" BorderThickness="0" Padding="0" Tag="system" />
+                                    <Button x:Name="RussianButton" Content="Русский" Style="{StaticResource QuietAction}" Click="ChangeLanguage" Height="28" Margin="1,0" BorderThickness="0" Padding="0" Tag="ru" />
+                                    <Button x:Name="EnglishButton" Content="English" Style="{StaticResource QuietAction}" Click="ChangeLanguage" Height="28" Margin="1,0" BorderThickness="0" Padding="0" Tag="en" />
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+            </Grid>
+
+            <Border x:Name="RuntimeOverlay" Visibility="Collapsed" Background="#CC101211" CornerRadius="17" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="RuntimeKeyDown">
+                <Border Width="470" Background="#1A1D1B" BorderBrush="#373D38" BorderThickness="1" CornerRadius="14" Padding="19,16" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,14">
+                            <Button x:Name="RuntimeCloseButton" DockPanel.Dock="Right" Style="{StaticResource DialogClose}" Content=" " Click="CloseRuntimeSetup" AutomationProperties.Name="{local:Tr Key='Закрыть установку Codex'}" />
+                            <TextBlock x:Name="RuntimeTitle" Text="{local:Tr Key='Установка Codex &amp; CLI'}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Grid Height="59">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="39"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Border Width="31" Height="31" CornerRadius="8" HorizontalAlignment="Left" Background="#263425"><Path Width="16" Height="16" Data="M2,2 H14 V10 H2 Z M8,10 V14 M5,14 H11" Stroke="#BAF3A0" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,10,0"><TextBlock Text="Codex Desktop" FontWeight="SemiBold"/><TextBlock x:Name="DesktopStatus" Style="{StaticResource Caption}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+                            <TextBlock Grid.Column="2" x:Name="DesktopReady" Foreground="#BAF3A0" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" Text="{local:Tr Key='Установлено'}"/>
+                            <Button Grid.Column="2" x:Name="InstallDesktopButton" Content="{local:Tr Key='Установить'}" AutomationProperties.Name="{local:Tr Key='Установить Codex'}" Style="{StaticResource ButtonBase}" Click="InstallRuntime" Visibility="Collapsed" />
+                        </Grid>
+                        <Border Height="1" Background="#343A35" />
+                        <Grid Height="59">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="39"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Border Width="31" Height="31" CornerRadius="8" HorizontalAlignment="Left" Background="#263425"><Path Width="16" Height="16" Data="M2,4 L6,8 L2,12 M8,12 H14" Stroke="#BAF3A0" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,10,0"><TextBlock Text="Codex CLI" FontWeight="SemiBold"/><TextBlock x:Name="CliStatus" Style="{StaticResource Caption}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+                            <TextBlock Grid.Column="2" x:Name="CliReady" Foreground="#BAF3A0" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" Text="{local:Tr Key='Установлено'}"/>
+                            <Button Grid.Column="2" x:Name="InstallCliButton" Content="{local:Tr Key='Установить'}" AutomationProperties.Name="{local:Tr Key='Установить CLI'}" Style="{StaticResource ButtonBase}" Click="InstallRuntime" Visibility="Collapsed" />
+                        </Grid>
+                        <Border Height="1" Background="#343A35" />
+                        <TextBlock x:Name="RuntimeStatus" TextWrapping="Wrap" LineHeight="19" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+                            </Style></TextBlock.Style>
+                        </TextBlock>
+                        <Button Content="{local:Tr Key='Официальная инструкция ↗'}" Style="{StaticResource QuietAction}" Click="OpenRuntimeGuide" HorizontalAlignment="Left" Margin="-8,8,0,0" />
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <Border x:Name="DeleteOverlay" Visibility="Collapsed" Background="#CC101211" CornerRadius="17">
+                <Border Width="360" Background="#1A1D1B" BorderBrush="#373D38" BorderThickness="1" CornerRadius="14" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock x:Name="DeleteTitle" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock Text="{local:Tr Key='Аккаунт в Codex останется.'}" Style="{StaticResource Caption}" Margin="0,6,0,18" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="CancelDeleteButton" Content="{local:Tr Key='Отмена'}" Style="{StaticResource ButtonBase}" Click="CancelDelete" Margin="0,0,8,0" />
+                            <Button x:Name="ConfirmDeleteButton" Content="{local:Tr Key='Удалить'}" Style="{StaticResource ButtonBase}" Background="#F2AAA4" BorderBrush="#F2AAA4" Foreground="#2D1413" Click="ConfirmDelete" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <Border x:Name="ImportOverlay" Visibility="Collapsed" Background="#CC101211" CornerRadius="17">
+                <Border Width="524" Background="#1A1D1B" BorderBrush="#373D38" BorderThickness="1" CornerRadius="14" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,9">
+                            <Button x:Name="CloseImportButton" DockPanel.Dock="Right" Style="{StaticResource DialogClose}" Content=" " Click="CancelImport" AutomationProperties.Name="{local:Tr Key='Закрыть добавление'}" />
+                            <TextBlock x:Name="ImportTitle" Text="{local:Tr Key='Добавить аккаунт'}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <StackPanel x:Name="SignInMethods" Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button x:Name="BrowserLoginButton" Content="{local:Tr Key='Войти через Codex'}" Style="{StaticResource Primary}" Click="StartBrowserLogin" Margin="0,0,8,0" />
+                            <Button x:Name="CopyLoginLinkButton" Content="{local:Tr Key='Копировать ссылку'}" Style="{StaticResource ButtonBase}" Click="CopyBrowserLoginLink" Margin="0,0,8,0" />
+                            <Button x:Name="DeviceLoginButton" Content="{local:Tr Key='Код устройства'}" Style="{StaticResource ButtonBase}" Click="StartDeviceLogin" />
+                        </StackPanel>
+                        <Border x:Name="DevicePrompt" Background="#142018" BorderBrush="#37513C" BorderThickness="1" CornerRadius="9" Padding="11,8" Margin="0,0,0,11" Visibility="Collapsed">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{local:Tr Key='Код устройства'}" Style="{StaticResource Caption}" />
+                                    <TextBlock x:Name="DeviceCodeLabel" FontFamily="Consolas" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Accent}" AutomationProperties.Name="{local:Tr Key='Код устройства'}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="DeviceLinkButton" Content="{local:Tr Key='Копировать ссылку'}" Style="{StaticResource ButtonBase}" Click="CopyDeviceLink" Margin="0,0,7,0" />
+                                    <Button Content="{local:Tr Key='Копировать код'}" Style="{StaticResource ButtonBase}" Click="CopyDeviceCode" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Height="1" Background="#383E39" Margin="0,0,0,11" />
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{local:Tr Key='Файл auth.json'}" Margin="0,0,0,12" />
+                        <PasswordBox x:Name="TokenBox" Padding="8,6" Background="#101211" Foreground="#F0F2F0" BorderBrush="#414942" MaxLength="128000" Height="36" AutomationProperties.Name="{local:Tr Key='Данные входа'}" PasswordChar="•" FontSize="12">
+                            <PasswordBox.Template>
+                                <ControlTemplate TargetType="PasswordBox">
+                                    <Border x:Name="InputFrame" CornerRadius="8" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                                        <ScrollViewer x:Name="PART_ContentHost" Margin="9,0" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="InputFrame" Property="BorderBrush" Value="#7C9C71" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </PasswordBox.Template>
+                        </PasswordBox>
+                        <TextBlock x:Name="ImportStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,5,0,7" Text="" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{local:Tr Key='Вставить'}" Style="{StaticResource ButtonBase}" Click="ImportClipboard" Margin="0,0,8,0" />
+                            <Button Content="{local:Tr Key='Открыть файл'}" Style="{StaticResource ButtonBase}" Click="ImportFile" Margin="0,0,8,0" />
+                            <Button x:Name="CurrentProfileButton" Content="{local:Tr Key='Из Codex'}" Style="{StaticResource ButtonBase}" Click="ImportActive" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+            <Border x:Name="NotesOverlay" Visibility="Collapsed" Background="#CC101211" CornerRadius="17" KeyboardNavigation.TabNavigation="Cycle">
+                <Border Width="600" Background="#1A1D1B" BorderBrush="#373D38" BorderThickness="1" CornerRadius="14" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center" x:Name="NotesPanel" MaxHeight="480" Margin="12">
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"><StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource DialogClose}" Content=" " Click="CloseProfileNotes" AutomationProperties.Name="{local:Tr Key='Закрыть заметки'}" />
+                            <Button x:Name="PasteNotesButton" DockPanel.Dock="Right" Content="{local:Tr Key='Вставить'}" Height="28" Style="{StaticResource ButtonBase}" Click="PasteProfileNotes" Margin="10,0,7,0" />
+                            <StackPanel>
+                                <TextBlock x:Name="NotesTitle" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="NotesIdentity" Style="{StaticResource Caption}" Margin="0,2,0,0" TextTrimming="None" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.65*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <Grid Margin="0,0,0,12"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <TextBlock Text="{local:Tr Key='Логин аккаунта'}" Style="{StaticResource Caption}" Margin="0,0,0,5" />
+                                <DockPanel Grid.Row="1">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource NotesCopy}" Content=" " Tag="login" AutomationProperties.Name="{local:Tr Key='Копировать логин аккаунта'}" Click="CopyNotesField" VerticalAlignment="Center" />
+                                    <TextBox x:Name="NotesLogin" Style="{StaticResource NotesText}" AutomationProperties.Name="{local:Tr Key='Логин аккаунта'}" />
+                                </DockPanel>
+                            </Grid>
+                            <Grid Grid.Column="2" Margin="0,0,0,12"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <TextBlock Text="{local:Tr Key='Пароль аккаунта'}" Style="{StaticResource Caption}" Margin="0,0,0,5" />
+                                <DockPanel Grid.Row="1">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource NotesCopy}" Content=" " Tag="password" AutomationProperties.Name="{local:Tr Key='Копировать пароль аккаунта'}" Click="CopyNotesField" VerticalAlignment="Center" />
+                                    <PasswordBox x:Name="NotesPassword" Style="{StaticResource NotesSecret}" AutomationProperties.Name="{local:Tr Key='Пароль аккаунта'}" Height="Auto" MinHeight="32" VerticalAlignment="Stretch" />
+                                </DockPanel>
+                            </Grid>
+                            <Grid Grid.Row="1" Margin="0,0,0,12"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <TextBlock Text="{local:Tr Key='Логин почты'}" Style="{StaticResource Caption}" Margin="0,0,0,5" />
+                                <DockPanel Grid.Row="1">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource NotesCopy}" Content=" " Tag="mail" AutomationProperties.Name="{local:Tr Key='Копировать логин почты'}" Click="CopyNotesField" VerticalAlignment="Center" />
+                                    <TextBox x:Name="NotesMail" Style="{StaticResource NotesText}" AutomationProperties.Name="{local:Tr Key='Логин почты'}" />
+                                </DockPanel>
+                            </Grid>
+                            <Grid Grid.Row="1" Grid.Column="2" Margin="0,0,0,12"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <TextBlock Text="{local:Tr Key='Пароль почты'}" Style="{StaticResource Caption}" Margin="0,0,0,5" />
+                                <DockPanel Grid.Row="1">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource NotesCopy}" Content=" " Tag="mail-password" AutomationProperties.Name="{local:Tr Key='Копировать пароль почты'}" Click="CopyNotesField" VerticalAlignment="Center" />
+                                    <PasswordBox x:Name="NotesMailPassword" Style="{StaticResource NotesSecret}" AutomationProperties.Name="{local:Tr Key='Пароль почты'}" Height="Auto" MinHeight="32" VerticalAlignment="Stretch" />
+                                </DockPanel>
+                            </Grid>
+                        </Grid>
+                        <TextBlock Text="{local:Tr Key='Ключ 2FA'}" Style="{StaticResource Caption}" Margin="0,0,0,5" />
+                        <DockPanel>
+                            <Button x:Name="NotesCodeButton" DockPanel.Dock="Right" Content="{local:Tr Key='Получить код'}" Style="{StaticResource NotesAction}" Click="StartNotesCode" Margin="6,0,0,0" Height="32" />
+                            <Button DockPanel.Dock="Right" Style="{StaticResource NotesCopy}" Content=" " Tag="key" AutomationProperties.Name="{local:Tr Key='Копировать ключ 2FA'}" Click="CopyNotesField" VerticalAlignment="Center" />
+                            <PasswordBox x:Name="NotesTwoFactor" Style="{StaticResource NotesSecret}" MaxLength="4096" PasswordChanged="NotesKeyChanged" AutomationProperties.Name="{local:Tr Key='Ключ 2FA'}" />
+                        </DockPanel>
+                        <DockPanel x:Name="NotesCodeRow" Visibility="Hidden" Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content=" " Style="{StaticResource NotesCopy}" Tag="code" Click="CopyNotesField" AutomationProperties.Name="{local:Tr Key='Копировать код'}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="NotesCodeLabel" Foreground="{StaticResource Accent}" FontFamily="Consolas" FontSize="16" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel Margin="0,10,0,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="{local:Tr Key='Отмена'}" Style="{StaticResource ButtonBase}" Click="CloseProfileNotes" Margin="0,0,7,0" />
+                            <Button x:Name="SaveNotesButton" Content="{local:Tr Key='Сохранить'}" Style="{StaticResource Primary}" Click="SaveProfileNotes" />
+                        </StackPanel>
+                        <TextBlock x:Name="NotesStatus" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,9,0" AutomationProperties.LiveSetting="Polite" />
+                        </DockPanel>
+                    </StackPanel></ScrollViewer></Border>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
