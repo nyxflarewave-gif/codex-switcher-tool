@@ -1,41 +1,49 @@
 <p align="center"><img src="BrandMark.png" width="64" alt=""></p>
 <h1 align="center">Switcher Tool</h1>
-<p align="center"><strong>Codex account switcher and quota monitor for Windows</strong></p>
+<p align="center"><strong>Codex account switcher and quota monitor for Windows</strong><br>
+English &nbsp;·&nbsp; <a href="README.ru.md"><strong>Русский</strong></a></p>
+
 <p align="center">
-  <a href="https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest/download/Switcher-Tool-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp;·&nbsp;
-  <a href="#demo">Watch demo · 39 sec</a> &nbsp;·&nbsp;
-  <a href="docs/guide.en.md">Guide</a> &nbsp;·&nbsp;
-  <a href="README.ru.md">Русский</a>
+  <strong>Hit a limit? Keep working in the same chat.</strong><br>
+  Switcher Tool switches accounts and sends “Continue” for you.
 </p>
 
-**Hit a limit halfway through a project?** Switcher Tool finds a profile with quota left, switches accounts and restarts Codex. It sends “Continue” once to each eligible chat, so you don’t have to check every account or reopen every conversation yourself.
+<p align="center">
+  <a href="https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest/download/Switcher-Tool-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp;·&nbsp;
+  <a href="#demo">Watch demo</a> &nbsp;·&nbsp;
+  <a href="docs/guide.en.md">Guide</a>
+</p>
 
-![Codex profile cards with five-hour and weekly balances, reset times and a pinned account](media/accounts-en.png)
+![Codex accounts with five-hour and weekly balances](media/accounts-en.png)
 
-### Your accounts at a glance
+## All your accounts in one window
 
-| Feature | What it does |
+Whether you have 10 accounts or 1,000, keep them in one list. Pin favorites to the front and see which accounts still have quota.
+
+| Feature | How it works |
 | --- | --- |
-| **Sort by quota** | Bring accounts with quota left to the front in one click. Each card shows five-hour and weekly balances. Zero means the limit is reached. A dash means the balance is unknown. |
-| **Pins and custom order** | Keep favorites at the front. Drag other cards into place and scroll with the wheel. The order survives restarts. |
-| **Manual switching** | Pick a card, check the email and click **Select**. Profiles stay on this PC. |
-| **Auto-switch accounts** | When quota runs out, the app looks for a verified account with quota remaining and restarts Codex with it. |
-| **Auto-resume chats** | After a switch or a reset on the same account, Switcher Tool checks interrupted chats. It skips work that has already resumed. |
-| **Browser sign-in** | Open a sign-in link in the browser profile you want. No need to copy an authentication file by hand. |
+| **Quick sign-in** | Copy the link and sign in through your browser. Switcher Tool automatically saves the sign-in token. |
+| **Automatic import** | Already signed in to Codex? Switcher Tool adds the profile it finds at startup. |
+| **Sort by quota** | Bring accounts with the most quota left to the front in one click. Compare five-hour and weekly balances on each card. |
+| **Drag and drop** | Drag cards into place. Scroll with the mouse wheel while holding a card to move it farther. |
+| **Pin favorites** | Click the pin to keep an account at the front, even after sorting or restarting. |
+| **Manual switching** | Open a card and click **Select**. You stay signed in while the session is valid. |
+| **Auto-switch accounts** | When you hit a limit, Switcher Tool switches to an account with quota left. |
+| **Auto-resume projects** | Skip typing “Continue” in every chat. After a switch or reset, Switcher Tool sends it once to each eligible chat that stopped at the limit. |
 
-### Demo
+## Demo
 
-https://github.com/user-attachments/assets/f70aa84a-b011-4ffb-a4e7-0108c052adbf
+https://github.com/user-attachments/assets/cffcb36d-7196-4956-995e-306888c15d62
 
-[Download MP4](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/download/v1.9.27/Switcher-Tool-en.mp4) · [All release files](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest) · 39 seconds at 60 fps. Sample profiles and simulated browser sign-in.
+[Download video](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/download/v1.9.27/Switcher-Tool-en.mp4) · [All release files](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest)
 
-### Get started
+## Get started
 
-1. Extract the [Windows x64 ZIP](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest/download/Switcher-Tool-Windows-x64.zip) and run **SwitcherTool.exe**. The .NET runtime is included.
-2. Already signed in to Codex? Look for your card. For another account, choose **+ Add → Copy link** and sign in through your preferred browser on this PC.
-3. Open **Settings**. Auto-switch and auto-resume are on by default for new installs. You can turn either off for manual control. Save your work before switching.
+1. Extract the [Windows x64 ZIP](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest/download/Switcher-Tool-Windows-x64.zip) and run **SwitcherTool.exe**.
+2. If your account appears, open its card. To add another, choose **+ Add → Copy link** and sign in through a browser on this PC.
+3. Open **Settings**. Auto-switch and auto-resume are on by default. You can turn either off independently.
 
-> A task can resume under another account with its existing permissions. Switcher Tool checks recent quota stops. Sending a command does not guarantee completion. [When a chat resumes](docs/guide.en.md#resuming-a-chat)
+> Switching accounts restarts Codex. An interrupted task may resume under another account with its existing permissions. [Which chats resume](docs/guide.en.md#resuming-a-chat)
 
 <details>
 <summary><b>See sign-in and settings</b></summary>
@@ -52,7 +60,7 @@ https://github.com/user-attachments/assets/f70aa84a-b011-4ffb-a4e7-0108c052adbf
 
 ### Build and test
 
-On Windows x64, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and open PowerShell 7 in the repository root. Tests use synthetic profiles.
+On Windows x64, install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and open PowerShell 7 in the repository root.
 
 ```powershell
 .\Build.ps1

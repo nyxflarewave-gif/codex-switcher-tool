@@ -14,7 +14,12 @@ On startup the app checks the Codex folder. It respects an absolute `CODEX_HOME`
 
 ### Card order
 
-Click the pin at the top right of a card to keep it at the front. Drag a card into the pinned group to pin it, or out to unpin it. While dragging, use the wheel to scroll one card at a time. Press Esc to cancel. **Sort by quota** arranges unpinned cards once. Refreshes and restarts keep your order. Use Alt + Left or Right for keyboard moves. Pinning keeps your current Codex sign-in.
+- **Drag and drop.** Drag a card to its new position. To swap the second and third cards, drag the third card one place to the left.
+- **Scroll while dragging.** Each notch of the wheel moves the row by one card. Press Esc to cancel. Use Alt + Left or Alt + Right to move a card with the keyboard.
+- **Pin favorites.** Click the pin in the top right or drag a card into the pinned group. Drag it out to unpin it.
+- **Sort by quota.** Choose **Settings → Sort by quota** to rank available accounts by their remaining five-hour quota. Weekly quota breaks ties. Pinned cards stay first. Zero means the limit is reached. A dash means the balance is unknown.
+
+The number on each card shows its position. Moving or sorting cards keeps the email and balances with the right account. Your active account stays the same. The order survives refreshes and restarts.
 
 If a restored card says **Sign in**, select it, check the address and sign in through the browser. The card keeps its position. Quota checks start after sign-in.
 
@@ -35,7 +40,7 @@ Hover over a setting or press Tab to focus it and see a short explanation.
 
 New installs enable automatic profile import, chat resumption and automatic account switching. Updates preserve your choices. **Auto** uses Russian for a Russian Windows display language and English otherwise. Select a language to override it.
 
-With **Auto-switch accounts** on, hitting a usage limit automatically selects a verified profile with available quota, restarts Codex Desktop and switches to it. Choosing **Select** on a card also restarts Codex with that account.
+Turn on **Auto-switch accounts** to switch to an account with quota left when you hit a limit. To switch manually, open a card and click **Select**. Both actions restart Codex.
 
 If CLI is missing, the app offers setup. Confirming starts WinGet with package and source agreements accepted. Decline to skip installation. [Codex CLI guide](https://developers.openai.com/codex/cli/)
 
