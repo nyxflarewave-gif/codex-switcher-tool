@@ -3,28 +3,39 @@
 <p align="center"><strong>Codex account switcher and quota monitor for Windows</strong></p>
 <p align="center">
   <a href="https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest/download/Switcher-Tool-Windows-x64.zip"><strong>Download for Windows x64</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest/download/Switcher-Tool-en.mp4">Demo · 39 sec</a> &nbsp;·&nbsp;
+  <a href="#demo">Watch demo · 39 sec</a> &nbsp;·&nbsp;
   <a href="docs/guide.en.md">Guide</a> &nbsp;·&nbsp;
   <a href="README.ru.md">Русский</a>
 </p>
 
+**Hit a limit halfway through a project?** Switcher Tool finds a profile with quota left, switches accounts and restarts Codex. It sends “Continue” once to each eligible chat, so you don’t have to check every account or reopen every conversation yourself.
+
 ![Codex profile cards with five-hour and weekly balances, reset times and a pinned account](media/accounts-en.png)
 
-How much quota is left? When does the weekly window reset? I built Switcher Tool so I could check all my Codex profiles side by side from the Windows tray.
+### Your accounts at a glance
+
+| Feature | What it does |
+| --- | --- |
+| **Sort by quota** | Bring accounts with quota left to the front in one click. Each card shows five-hour and weekly balances. Zero means the limit is reached. A dash means the balance is unknown. |
+| **Pins and custom order** | Keep favorites at the front. Drag other cards into place and scroll with the wheel. The order survives restarts. |
+| **Manual switching** | Pick a card, check the email and click **Select**. Profiles stay on this PC. |
+| **Auto-switch accounts** | When quota runs out, the app looks for a verified account with quota remaining and restarts Codex with it. |
+| **Auto-resume chats** | After a switch or a reset on the same account, Switcher Tool checks interrupted chats. It skips work that has already resumed. |
+| **Browser sign-in** | Open a sign-in link in the browser profile you want. No need to copy an authentication file by hand. |
+
+### Demo
+
+https://github.com/user-attachments/assets/f70aa84a-b011-4ffb-a4e7-0108c052adbf
+
+[Download MP4](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/download/v1.9.27/Switcher-Tool-en.mp4) · [All release files](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest) · 39 seconds at 60 fps. Sample profiles and simulated browser sign-in.
 
 ### Get started
 
 1. Extract the [Windows x64 ZIP](https://github.com/nyxflarewave-gif/codex-switcher-tool/releases/latest/download/Switcher-Tool-Windows-x64.zip) and run **SwitcherTool.exe**. The .NET runtime is included.
-2. Already signed in to Codex? Look for your card. For another account, choose **+ Add → Copy link**, then open the link in your preferred browser on this PC and sign in. You can leave `auth.json` where it is.
-3. Check the email on the card. Save your work before clicking **Select**. Codex may restart when you switch profiles.
+2. Already signed in to Codex? Look for your card. For another account, choose **+ Add → Copy link** and sign in through your preferred browser on this PC.
+3. Open **Settings**. Auto-switch and auto-resume are on by default for new installs. You can turn either off for manual control. Save your work before switching.
 
-> **Automation is on by default for new installs.** Auto-switch selects an available profile when quota runs out and restarts Codex. Auto-resume can send “Continue” once to an interrupted chat. Work may resume under another account with the original permissions. You can turn these features off independently in **Settings**. [When a chat resumes](docs/guide.en.md#resuming-a-chat)
-
-### Reading the cards
-
-- **5 hours** and **Weekly** show how much quota remains. A dash means the service didn’t report a balance. Select a card for reset times.
-- **Gold labels** appear in the final ten days of a subscription. Dates come from sign-in data and may differ from billing dates.
-- **Pin** a profile to keep it at the front. Drag to reorder and scroll with the wheel while dragging. Sorting by quota leaves pinned profiles in place.
+> A task can resume under another account with its existing permissions. Switcher Tool checks recent quota stops. Sending a command does not guarantee completion. [When a chat resumes](docs/guide.en.md#resuming-a-chat)
 
 <details>
 <summary><b>See sign-in and settings</b></summary>
@@ -33,7 +44,7 @@ How much quota is left? When does the weekly window reset? I built Switcher Tool
 | --- | --- |
 | [![Browser sign-in](media/login-en.png)](media/login-en.png) | [![Automation and language options](media/settings-en.png)](media/settings-en.png) |
 
-**Settings → Codex & CLI setup** checks both components. The app asks before installing the CLI through WinGet. Screenshots and demos use sample profiles and a simulated browser sign-in.
+**Settings → Codex & CLI setup** checks both components. The app asks before installing the CLI through WinGet.
 
 </details>
 
