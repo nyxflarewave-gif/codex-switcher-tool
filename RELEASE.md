@@ -2,7 +2,7 @@
 
 ### English
 
-- **Select an account while Codex is closed.** Switcher Tool saves your choice first. With auto-switch enabled, it then launches Codex once.
+- **Select an account while Codex is closed.** Switcher Tool saves your choice first. With auto-switch enabled, it then launches Codex once. Already selected? Click **Open Codex**.
 - **See when a session ends.** A revoked sign-in clears outdated balances on that card and shows **Sign in again**. A temporary connection failure keeps your sign-in intact.
 - **Get a sign-in link on a new PC.** Setup checks Desktop and CLI separately. If one CLI copy fails, Switcher Tool tries the next one. Use **Check again** after installing or updating.
 
@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/cffcb36d-7196-4956-995e-306888c15d62
 
 ### Русский
 
-- **Выбор аккаунта при закрытом Codex.** Switcher Tool сначала сохранит выбор. Если включена автосмена, он запустит Codex один раз.
+- **Выбор аккаунта при закрытом Codex.** Switcher Tool сначала сохранит выбор. Если включена автосмена, он запустит Codex один раз. Для уже выбранного аккаунта есть кнопка **Открыть Codex**.
 - **Статус входа.** Если сеанс отозван, устаревшие остатки исчезнут с карточки и появится кнопка **Войти заново**. При кратком сбое связи вход сохранится.
 - **Вход по ссылке на новом ПК.** Приложение и CLI проверяются отдельно. Если одна копия CLI не запускается, Switcher Tool проверит следующую. После установки или обновления нажмите **Проверить снова**.
 

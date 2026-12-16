@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private bool busy;
     private bool importing;
     private bool autoChecking;
+    private bool canOpenDesktop;
     private bool ready;
     private bool automaticRunning;
     private Profile? pendingDelete;
@@ -420,17 +421,32 @@ public partial class MainWindow : Window
     private static string Percent(Limit? window) => window is null ? "—" : $"{100 - window.Used}%";
     private static string At(DateTimeOffset? date) => date?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
 
+    private async Task RefreshDesktopAction()
+    {
+        if (!IsVisible || selected == null || store.Profiles.Count == 0) return;
+        var card = selected;
+        bool closed;
+        try { closed = await Task.Run(() => CodexDesktopRestart.IsDesktopStopped() && InstalledCodex.HasDesktop()); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+        { return; }
+        if (closed == canOpenDesktop || selected != card || !CanCheckProfiles()) return;
+        canOpenDesktop = closed;
+        UpdateSelectionAction(store.AppliedIdentity());
+    }
+
     private void UpdateSelectionAction(string? active)
     {
+        ActivateButton.Tag = null;
         if (selected is not { } profile) { ActivateButton.IsEnabled = false; return; }
         var info = ProfileStore.TryInfo(profile);
         bool signIn = NeedsSignIn(profile, info);
         bool applied = info != null && info.Identity == active;
         bool verified = applied && !signIn && profile.Usage != null && profile.Problem == null;
+        if (verified && canOpenDesktop) ActivateButton.Tag = profile;
         ActivateButton.IsEnabled = !busy && !importing && !resumeSending && !autoChecking
-            && (signIn || !verified && info is { Full: true });
+            && (signIn || (!verified || canOpenDesktop) && info is { Full: true });
         ActivateButton.Content = profile.ProtectedCardLabel != null && info == null ? L.T("Войти через Codex")
-            : signIn ? L.T("Войти заново") : verified ? L.T("Выбран")
+            : signIn ? L.T("Войти заново") : verified && canOpenDesktop ? L.T("Открыть Codex") : verified ? L.T("Выбран")
             : applied ? L.T("Проверить вход") : L.T("Выбрать");
     }
 
@@ -849,7 +865,44 @@ public partial class MainWindow : Window
     private async void Activate(object sender, RoutedEventArgs e)
     {
         if (preview) return;
+        if (canOpenDesktop && ActivateButton.Tag is Profile)
+        {
+            await OpenSelectedDesktop(CodexDesktopRestart.IsDesktopStopped, CodexDesktopRestart.StartClosedDesktop);
+            return;
+        }
         await SelectCurrent(CodexDesktopRestart.Switch, CodexDesktopRestart.IsDesktopStopped);
+    }
+
+    private async Task OpenSelectedDesktop(Func<bool> stopped, Func<Task<bool>> launch)
+    {
+        if (selected is not { } profile || busy || importing || autoChecking || resumeSending || !MainArea.IsEnabled) return;
+        busy = true;
+        UpdateControls();
+        try
+        {
+            if (NeedsSignIn(profile, ProfileStore.TryInfo(profile)) || ProfileStore.IdentityOf(profile) is not { } identity
+                || identity != store.AppliedIdentity())
+            {
+                SetIdleStatus();
+                return;
+            }
+            if (!stopped())
+            {
+                canOpenDesktop = false;
+                SetIdleStatus();
+                return;
+            }
+            Status(L.T("Открываю Codex…"));
+            if (await launch())
+            {
+                canOpenDesktop = false;
+                Status(L.T("Codex открыт"), true);
+            }
+            else Status(L.T("Профиль выбран. Откройте Codex"));
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+        { Status(L.T("Профиль выбран. Откройте Codex")); }
+        finally { busy = false; Render(); }
     }
 
     private async Task SelectCurrent(Func<Action, Action, Task<CodexRestartResult>> restartDesktop, Func<bool> stopped,
@@ -910,6 +963,7 @@ public partial class MainWindow : Window
                         Status(L.T("Codex остался открыт"));
                         break;
                     case CodexRestartResult.Restarted:
+                        canOpenDesktop = false;
                         if (outgoing is not null && outgoing != profile && !outgoing.SignInRequired && store.AutoResume)
                         {
                             RetargetContinuation(outgoing, profile);
@@ -978,6 +1032,8 @@ public partial class MainWindow : Window
         try
         {
             await WatchActive();
+            if (!CanCheckProfiles()) return;
+            await RefreshDesktopAction();
             if (!CanCheckProfiles()) return;
             await CheckDesktopSession();
             if (!CanCheckProfiles()) return;

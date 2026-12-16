@@ -171,7 +171,28 @@ public partial class MainWindow
             && view.busy && !view.ActivateButton.IsEnabled, "closed desktop saves selection before a single launch, with no close");
         startup.SetResult(true);
         await cold;
+        view.canOpenDesktop = true;
+        view.UpdateControls();
+        Verify(view.ActivateButton.IsEnabled && view.ActivateButton.Tag == other
+            && Equals(view.ActivateButton.Content, L.T("Открыть Codex")), "closed app can be opened from the selected profile");
+        view.UpdateLayout();
+        capture(view, Path.Combine(root, "open-selected-ru.png"), 120);
+        var savedStamp = File.GetLastWriteTimeUtc(store.ActivePath);
+        var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int launched = 0;
+        Task<bool> Launch() { launched++; return ready.Task; }
+        var pendingOpen = view.OpenSelectedDesktop(() => true, Launch);
+        await view.OpenSelectedDesktop(() => true, Launch);
+        ready.SetResult(true);
+        await pendingOpen;
+        Verify(!view.ActivateButton.IsEnabled && launched == 1 && closes == 2 && savedStamp == File.GetLastWriteTimeUtc(store.ActivePath),
+            "opening current profile does not rewrite it or start twice");
+        view.canOpenDesktop = true;
+        await view.OpenSelectedDesktop(() => false, Launch);
+        Verify(!view.canOpenDesktop && launched == 1, "external start prevents a duplicate launch");
         Click(view.cards[original].Button);
+        await view.OpenSelectedDesktop(() => true, Launch);
+        Verify(launched == 1, "a different selection cannot launch the former profile");
         int probes = 0;
         await view.SelectCurrent(Restart, () => ++probes == 1, StartOnce);
         Verify(starts == 1 && store.AppliedIdentity() == ProfileStore.IdentityOf(other) && !view.busy

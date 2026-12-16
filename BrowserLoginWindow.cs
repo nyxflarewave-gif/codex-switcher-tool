@@ -70,7 +70,7 @@ public partial class MainWindow
                 {
                     if (runtime.Message is { } problem)
                     {
-                        ImportStatus.Text = problem + " " + L.T("Настройки → Установка Codex & CLI");
+                        ImportStatus.Text = problem + Environment.NewLine + L.T("Настройки → Установка Codex & CLI");
                         return;
                     }
                     if (preview || !CodexRuntime.HasInstaller)

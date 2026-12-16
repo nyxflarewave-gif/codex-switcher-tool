@@ -75,13 +75,27 @@ public partial class MainWindow
             Click(view.AddAccountButton);
             view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(failure) };
             Click(view.CopyLoginLinkButton);
-            Verify(view.ImportStatus.Text.StartsWith(failure.Message!) && view.CopyLoginLinkButton.IsEnabled, "link failure with retry");
+            Verify(view.ImportStatus.Text == failure.Message + Environment.NewLine + L.T("Настройки → Установка Codex & CLI")
+                && view.CopyLoginLinkButton.IsEnabled, "link failure with retry");
             view.UpdateLayout();
             capture(view, Path.Combine(folder, "link-unavailable-ru.png"));
             view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(missing) };
             Click(view.CopyLoginLinkButton);
             Verify(view.ImportStatus.Text == CodexRuntime.MissingInstaller, "no installer");
             Click(view.CloseImportButton);
+            view.store.SetLanguage("en");
+            view.ApplyLanguage();
+            var englishFailure = await CodexRuntime.Probe(true, [bad], CancellationToken.None);
+            view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(englishFailure) };
+            Click(view.AddAccountButton);
+            Click(view.CopyLoginLinkButton);
+            Verify(view.ImportStatus.Text.EndsWith(Environment.NewLine + "Settings → Codex & CLI setup")
+                && !view.ImportStatus.Text.Any(ch => ch >= 'А' && ch <= 'я'), "translated setup path stays on its own line");
+            view.UpdateLayout();
+            capture(view, Path.Combine(folder, "link-unavailable-en.png"));
+            Click(view.CloseImportButton);
+            view.store.SetLanguage("ru");
+            view.ApplyLanguage();
         }
         finally { view.Close(); }
     }
