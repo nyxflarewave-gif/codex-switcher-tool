@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private bool importing;
     private bool autoChecking;
     private bool canOpenDesktop;
+    private bool? desktopStatusOpen;
     private bool ready;
     private bool automaticRunning;
     private Profile? pendingDelete;
@@ -425,12 +426,19 @@ public partial class MainWindow : Window
     {
         if (!IsVisible || selected == null || store.Profiles.Count == 0) return;
         var card = selected;
-        bool closed;
-        try { closed = await Task.Run(() => CodexDesktopRestart.IsDesktopStopped() && InstalledCodex.HasDesktop()); }
+        bool? closed;
+        try { closed = await Task.Run(() => !CodexDesktopRestart.IsDesktopStopped() ? false
+            : InstalledCodex.HasDesktop() ? true : (bool?)null); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
         { return; }
-        if (closed == canOpenDesktop || selected != card || !CanCheckProfiles()) return;
-        canOpenDesktop = closed;
+        if (selected == card && CanCheckProfiles()) UpdateDesktopAction(closed);
+    }
+
+    private void UpdateDesktopAction(bool? closed)
+    {
+        if (closed.HasValue && desktopStatusOpen == closed) SetIdleStatus();
+        if ((closed == true) == canOpenDesktop) return;
+        canOpenDesktop = closed == true;
         UpdateSelectionAction(store.AppliedIdentity());
     }
 
@@ -548,8 +556,10 @@ public partial class MainWindow : Window
         return block;
     }
 
-    private void Status(string message, bool good = false, string? details = null, bool canSkipCountdown = false)
+    private void Status(string message, bool good = false, string? details = null, bool canSkipCountdown = false,
+        bool? desktopOpen = null)
     {
+        desktopStatusOpen = desktopOpen;
         showingExitWait = false;
         StatusLabel.Text = message;
         var help = string.IsNullOrWhiteSpace(details) || details == message ? null : details;
@@ -896,7 +906,7 @@ public partial class MainWindow : Window
             if (await launch())
             {
                 canOpenDesktop = false;
-                Status(L.T("Codex открыт"), true);
+                Status(L.T("Codex открыт"), true, desktopOpen: true);
             }
             else Status(L.T("Профиль выбран. Откройте Codex"));
         }
@@ -970,7 +980,7 @@ public partial class MainWindow : Window
                             nextContinuationCheck = DateTimeOffset.MinValue;
                             await ContinueAfterSwitch(profile);
                         }
-                        Status(L.F("Codex запущен с профилем №{0}", store.Position(profile)), true);
+                        Status(L.F("Codex запущен с профилем №{0}", store.Position(profile)), true, desktopOpen: true);
                         break;
                     case CodexRestartResult.NeedsLaunch:
                         Status(L.F("Профиль выбран. Откройте Codex"));
@@ -981,7 +991,9 @@ public partial class MainWindow : Window
             {
                 SelectProfile();
                 lastActive = store.ActiveIdentity();
-                Status(stopped() ? L.T("Профиль выбран. Откройте Codex") : L.T("Профиль выбран. Перезапустите Codex"), true);
+                bool closed = stopped();
+                Status(closed ? L.T("Профиль выбран. Откройте Codex") : L.T("Профиль выбран. Перезапустите Codex"), true,
+                    desktopOpen: closed ? false : null);
             }
 
             void SelectProfile()

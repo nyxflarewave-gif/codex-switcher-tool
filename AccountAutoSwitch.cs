@@ -498,7 +498,7 @@ public partial class MainWindow
                 var usage = target.Usage!;
                 Status(opened ? L.F("Codex открыт · №{0}", position) : L.F("Профиль №{0} выбран", position), true,
                     opened ? L.F("Остаток на 5 часов — {0}%. На неделю — {1}%.", 100 - usage.Short!.Used, 100 - usage.Week!.Used)
-                        : L.T("Codex остался закрыт. Профиль готов к запуску с ярлыка."));
+                        : L.T("Codex остался закрыт. Профиль готов к запуску с ярлыка."), desktopOpen: opened);
             }
             else Status(L.F("К запуску выбран №{0}", position), true);
         }

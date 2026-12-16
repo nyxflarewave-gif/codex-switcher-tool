@@ -171,8 +171,8 @@ public partial class MainWindow
             && view.busy && !view.ActivateButton.IsEnabled, "closed desktop saves selection before a single launch, with no close");
         startup.SetResult(true);
         await cold;
-        view.canOpenDesktop = true;
-        view.UpdateControls();
+        view.UpdateDesktopAction(true);
+        Verify(view.StatusLabel.Text == L.F("Активный профиль №{0}", store.Position(other)), "closing Desktop clears its running status");
         Verify(view.ActivateButton.IsEnabled && view.ActivateButton.Tag == other
             && Equals(view.ActivateButton.Content, L.T("Открыть Codex")), "closed app can be opened from the selected profile");
         view.UpdateLayout();
@@ -187,7 +187,7 @@ public partial class MainWindow
         await pendingOpen;
         Verify(!view.ActivateButton.IsEnabled && launched == 1 && closes == 2 && savedStamp == File.GetLastWriteTimeUtc(store.ActivePath),
             "opening current profile does not rewrite it or start twice");
-        view.canOpenDesktop = true;
+        view.UpdateDesktopAction(true);
         await view.OpenSelectedDesktop(() => false, Launch);
         Verify(!view.canOpenDesktop && launched == 1, "external start prevents a duplicate launch");
         Click(view.cards[original].Button);
