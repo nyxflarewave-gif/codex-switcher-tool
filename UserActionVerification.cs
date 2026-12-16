@@ -41,21 +41,32 @@ public partial class MainWindow
             Verify(Equals(view.BrowserLoginButton.Content, L.T("Войти через Codex")), "sign-in label follows current language");
             view.UpdateLayout();
             capture(view, Path.Combine(root, "update-" + language + ".png"), 120);
+            using var pending = new CancellationTokenSource();
+            view.browserLogin = pending;
             Click(view.LoginDetailsButton);
             Verify(Equals(view.NotesCodeButton.Content, L.T("Получить код")), "code label follows current language");
             Verify(view.NotesOverlay.IsVisible && !view.ImportOverlay.IsVisible && !view.MainArea.IsEnabled
                 && view.ReadNotesFields() == savedNotes && view.NotesLogin.IsReadOnly && !view.NotesPassword.Focusable,
                 "read-only sign-in details");
             view.UpdateLayout();
+            Verify(view.LoginOutcome.IsVisible && view.LoginOutcome.Text.Length > 10
+                && view.LoginOutcome.ActualHeight <= 34, "sign-in guidance fits the footer");
             capture(view, Path.Combine(root, "details-" + language + ".png"), 120);
             Click(view.ReturnToLoginButton);
+            Verify(!pending.IsCancellationRequested, "return leaves login active");
+            view.browserLogin = null;
             Verify(view.ReadNotesFields().IsEmpty && view.ImportOverlay.IsVisible && !view.MainArea.IsEnabled,
                 "clear fields and keep sign-in open");
         }
         Click(view.LoginDetailsButton);
-        view.HideImport();
-        Verify(view.MainArea.IsEnabled && !view.NotesOverlay.IsVisible && view.ReadNotesFields().IsEmpty &&
+        var resultFile = Path.Combine(path, "finished.json");
+        File.WriteAllText(resultFile, first.ToJsonString());
+        await view.ImportBrowserFile(resultFile, original, CancellationToken.None);
+        view.FinishBrowserLogin();
+        Verify(view.MainArea.IsEnabled && !view.ImportOverlay.IsVisible && !view.NotesOverlay.IsVisible
+            && view.selected == original && view.ReadNotesFields().IsEmpty &&
             ProfileStore.OpenNotes(original) == savedNotes, "completion while looking at details clears the overlay and keeps notes");
+        original.Usage = sample;
         Click(view.ReplaceButton);
         Click(view.CloseImportButton);
         view.ShowDevicePreview();

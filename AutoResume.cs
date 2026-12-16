@@ -95,13 +95,17 @@ public partial class MainWindow
             nextResumeCheck = now.AddSeconds(15);
             int queued = 0;
             bool uncertain = false, unloaded = false;
+            string? cli = null;
             foreach (var request in waiting.Values.ToArray())
             {
                 if (!request.Ready(profile.Usage, DateTimeOffset.UtcNow) || !CanCheckProfiles()) continue;
+                cli ??= await CodexRuntime.VerifiedCli();
+                if (cli is null) { Status(L.T("Настройки → Установка Codex & CLI")); return; }
+                if (!CanCheckProfiles()) return;
                 var result = await TryResume(request,
                     () => Task.Run(() => ResumeAfterReset.StillStopped(database, request)),
                     () => Task.Run(() => CodexThreadOwnership.DesktopOwns(home, request.Thread)),
-                    (thread, text) => ResumeAfterReset.Send(BrowserSignIn.LocateCli(), home, thread, text));
+                    (thread, text) => ResumeAfterReset.Send(cli, home, thread, text));
                 if (result == ResumeOutcome.Queued) queued++;
                 uncertain |= result == ResumeOutcome.Unconfirmed;
                 unloaded |= result == ResumeOutcome.Waiting;

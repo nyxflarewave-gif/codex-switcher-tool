@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/fc70472f-132a-493d-a68d-48641476c324
 | --- | --- |
 | [![Вход через браузер](media/login-ru.png)](media/login-ru.png) | [![Настройки автоматизации и языка](media/settings-ru.png)](media/settings-ru.png) |
 
-**Настройки → Установка Codex & CLI** проверяет оба компонента. Для установки CLI через WinGet нужно подтверждение.
+**Настройки → Установка Codex & CLI** проверяет оба компонента. Если CLI отсутствует, приложение скачает его при входе (около 200 МБ).
 
 </details>
 

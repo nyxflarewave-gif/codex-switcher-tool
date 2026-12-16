@@ -1,5 +1,7 @@
 # Local data and security
 
+At sign-in, Switcher Tool checks for a working Codex CLI. If needed, it downloads the official Windows x64 CLI 0.177.4 (about 200 MB), verifies SHA-256 and saves it in `%LOCALAPPDATA%\SwitcherTool\Runtime`. No PATH changes or WinGet required for sign-in. The archive and executable hashes are pinned in [PortableCli.cs](PortableCli.cs). The download comes from the [OpenAI release](https://github.com/openai/codex/releases/tag/rust-v0.177.4).
+
 Use only accounts you control. Sign-in and quota checks contact OpenAI. Usage endpoints can change. If a check fails, verify the account in Codex.
 
 - The Windows vault is in `%LOCALAPPDATA%\SwitcherTool`. Windows DPAPI protects saved credentials, notes and the previous sign-in for the current Windows user. Profile metadata, settings and quota state can be readable. Protect the entire folder.

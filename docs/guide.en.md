@@ -44,19 +44,19 @@ To switch manually, open a card and click **Select**. This works even when Codex
 
 With **Auto-switch accounts** on, Switcher Tool can pick an account with quota left. When you switch, it restarts Codex or launches it if closed. With auto-switch off, start or restart Codex yourself.
 
-If CLI is missing, the app offers setup. Confirming starts WinGet with package and source agreements accepted. Decline to skip installation. [Codex CLI guide](https://developers.openai.com/codex/cli/)
+At sign-in, Switcher Tool checks for a working Codex CLI. If needed, it downloads the official Windows x64 CLI 0.177.4 (about 200 MB), verifies SHA-256 and saves it in `%LOCALAPPDATA%\SwitcherTool\Runtime`. No PATH changes or WinGet required for sign-in. [Codex CLI guide](https://developers.openai.com/codex/cli/)
 
 ### Troubleshooting
 
 - **New PC.** Open **Codex & CLI setup** from the empty account list. You can install either component separately. If WinGet is unavailable, see [App Installer](https://learn.microsoft.com/windows/package-manager/winget/). Click **Check again** after installation.
-- **Account details.** When updating a profile, copy the link, open it in your browser and choose **Account details** in Switcher Tool. Copy a saved login, password or code. **Back to sign-in** keeps the original sign-in request open. Closing the sign-in window cancels it.
+- **Sign-in link.** Copy the link and open it in your browser. In the update window, click **Account details** at the bottom right. Check the email in the header and copy the details you need. After sign-in, the window closes and Switcher Tool highlights the account. **Back to sign-in** keeps the current link active.
 - **Sign-in issue.** Codex reported an unavailable session. Check your connection. If the warning persists, click **Sign in again**.
 - **Missing account.** Check your Codex sign-in and **Import from Codex**. Restart both apps after changing `CODEX_HOME`.
 - **Dash.** Click **Check**. If only a weekly quota is reported, the five-hour balance remains unknown.
 - **Sign in.** Click **Sign in again** on the card and use the same account. Quotas reappear after a successful check.
 - **Check unavailable.** Check your connection and click **Check**. A temporary outage keeps your sign-in intact.
 - **No sign-in link.** Open **Settings → Codex & CLI setup** and check the CLI row. After installing or updating, click **Check again**. If the port is busy, close the other sign-in window or choose **Device code**.
-- **Notes.** Open the page icon to edit profile fields. **Get code** copies the current one-time code to the clipboard. Keep the key private and avoid clipboard sync for sensitive values.
+- **Account details.** Click the ID card icon next to **Replace** to edit the fields. **Get code** copies the current one-time code. Keep the key private and avoid clipboard sync for sensitive values.
 - **Updates.** Closing hides the window. Quit from the tray menu before replacing the EXE. Download the new release and verify its checksum.
 
 [Local data](../SECURITY.md)

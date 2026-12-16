@@ -16,6 +16,15 @@ public partial class MainWindow
     private bool copyRequested;
     private bool deviceLoginActive;
     private Task? loginTask;
+    private sealed class PromptRelay(IProgress<SignInPrompt> destination) : IProgress<SignInPrompt>
+    {
+        public bool Issued { get; private set; }
+        public void Report(SignInPrompt value) { Issued = true; destination.Report(value); }
+    }
+
+    private static bool RetryStartup(Exception error, bool issued, CancellationToken token) =>
+        !issued && !token.IsCancellationRequested && error is IOException or TimeoutException or JsonException
+            or System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 or 193 or 216 };
 
     private async void StartBrowserLogin(object sender, RoutedEventArgs e) =>
         await (loginTask = BeginBrowserLogin(copyFirst: false, useDeviceCode: false));
@@ -66,37 +75,17 @@ public partial class MainWindow
                 ImportStatus.Text = L.T("Подготавливаю вход…");
                 var runtime = await CheckRuntime(session.Token);
                 session.Token.ThrowIfCancellationRequested();
-                if (!runtime.Cli)
+                if (!runtime.Cli && preview && cliTest?.PortableRoot == null)
                 {
                     if (runtime.Message is { } problem)
                     {
                         ImportStatus.Text = problem + Environment.NewLine + L.T("Настройки → Установка Codex & CLI");
                         return;
                     }
-                    if (preview || !CodexRuntime.HasInstaller)
-                    {
-                        ImportStatus.Text = CodexRuntime.MissingInstaller;
-                        return;
-                    }
-                    if (MessageBox.Show(this, L.T("Установить Codex CLI через WinGet и принять условия пакета и источника?"),
-                            "Switcher Tool", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-                    {
-                        ImportStatus.Text = L.T("Установка отменена.");
-                        return;
-                    }
-                    runtime = await CodexRuntime.EnsureCli(status => ImportStatus.Text = status, session.Token,
-                        () => CheckRuntime(session.Token), () => Task.Run(() => CodexRuntime.Install(false)));
-                    session.Token.ThrowIfCancellationRequested();
-                }
-                if (runtime.Executable is not { } executable)
-                {
-                    ImportStatus.Text = runtime.Message ?? L.T("Настройки → Установка Codex & CLI");
+                    ImportStatus.Text = CodexRuntime.MissingInstaller;
                     return;
                 }
-                ImportStatus.Text = useDeviceCode ? L.T("Запрашиваю код…") : L.T("Готовлю ссылку…");
-                var attempt = Guid.NewGuid();
-                if (cliTest == null) started = attempt;
-                var prompts = new Progress<SignInPrompt>(prompt =>
+                var prompts = new PromptRelay(new Progress<SignInPrompt>(prompt =>
                 {
                     if (browserLogin != session || session.IsCancellationRequested) return;
                     browserLink = prompt.Address;
@@ -109,19 +98,58 @@ public partial class MainWindow
                     }
                     else if (copyRequested) CopyLoginAddress(prompt.Address);
                     else OpenLoginAddress(prompt.Address);
-                });
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
-                deadline.CancelAfter(TimeSpan.FromMinutes(10));
-                try
+                }));
+                var skipped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var root = cliTest?.PortableRoot ?? PortableCli.Root;
+                var portable = PortableCli.PathToExe(root);
+                bool installing = false;
+                var progress = new Progress<string>(text =>
                 {
-                    var folder = cliTest?.Directory ?? Path.GetDirectoryName(BrowserSignIn.ResultFile(attempt))!;
-                    await BrowserSignIn.RunInDirectory(folder, useDeviceCode, prompts, deadline.Token, executable: executable);
-                    if (cliTest != null) return;
+                    if (installing && browserLogin == session && !session.IsCancellationRequested) ImportStatus.Text = text;
+                });
+                while (true)
+                {
+                    session.Token.ThrowIfCancellationRequested();
+                    if (runtime.Executable == null)
+                    {
+                        if (skipped.Contains(portable) || preview && cliTest?.PortableRoot == null)
+                            throw new InvalidDataException(L.T("Не удалось запустить CLI. Проверьте права доступа."));
+                        installing = true;
+                        var path = await Task.Run(() => PortableCli.Ensure(root, progress, session.Token), session.Token);
+                        runtime = await CodexRuntime.Probe(runtime.Desktop, [path], session.Token);
+                        installing = false;
+                    }
+                    var executable = runtime.Executable ?? throw new InvalidDataException(runtime.Message ?? L.T("Настройки → Установка Codex & CLI"));
+                    session.Token.ThrowIfCancellationRequested();
+                    ImportStatus.Text = useDeviceCode ? L.T("Запрашиваю код…") : L.T("Готовлю ссылку…");
+                    var attempt = Guid.NewGuid();
+                    if (cliTest == null) started = attempt;
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
+                    deadline.CancelAfter(TimeSpan.FromMinutes(10));
+                    try
+                    {
+                        var folder = cliTest?.Directory ?? Path.GetDirectoryName(BrowserSignIn.ResultFile(attempt))!;
+                        await BrowserSignIn.RunInDirectory(folder, useDeviceCode, prompts, deadline.Token, executable: executable);
+                        if (cliTest != null) return;
+                    }
+                    catch (OperationCanceledException) when (!session.IsCancellationRequested)
+                    { throw new InvalidDataException(L.T("Ссылка истекла. Запросите новую.")); }
+                    catch (Exception error) when (RetryStartup(error, prompts.Issued, session.Token)
+                        && !string.Equals(executable, portable, StringComparison.OrdinalIgnoreCase) && skipped.Count < 3)
+                    {
+                        if (started is { } failed) BrowserSignIn.Discard(failed);
+                        started = null;
+                        skipped.Add(executable);
+                        ImportStatus.Text = L.T("Ищу рабочую копию CLI…");
+                        runtime = cliTest == null ? await CodexRuntime.Check(session.Token, skipped)
+                            : await CheckRuntime(session.Token);
+                        if (runtime.Executable is { } next && skipped.Contains(next)) throw;
+                        continue;
+                    }
+                    session.Token.ThrowIfCancellationRequested();
+                    completedLogin = attempt;
+                    break;
                 }
-                catch (OperationCanceledException) when (!session.IsCancellationRequested)
-                { throw new InvalidDataException(L.T("Ссылка истекла. Запросите новую.")); }
-                session.Token.ThrowIfCancellationRequested();
-                completedLogin = attempt;
             }
             browserLink = null;
             HideDevicePrompt();
@@ -129,16 +157,14 @@ public partial class MainWindow
             DeviceLoginButton.IsEnabled = false;
             ImportStatus.Text = L.T("Проверяю вход и лимиты…");
             await ApplyBrowserLogin(completedLogin.Value, target, session.Token);
-            completedLogin = null;
-            HideImport();
-            Render();
-            Status(L.F("Профиль №{0} сохранён", store.Position(selected!)), true);
+            FinishBrowserLogin();
         }
         catch (OperationCanceledException) when (session.IsCancellationRequested) { }
         catch (Exception error) when (IsBrowserLoginError(error))
         {
             if (!session.IsCancellationRequested)
             {
+                if (loginDetailsOpen) DismissNotes();
                 ImportStatus.Text = DescribeBrowserLoginError(error);
                 if (error is InvalidDataException && completedLogin is { } invalid)
                 {
@@ -159,6 +185,13 @@ public partial class MainWindow
             BrowserLoginButton.IsEnabled = true;
             CopyLoginLinkButton.IsEnabled = completedLogin is null;
         }
+    }
+
+    private void FinishBrowserLogin()
+    {
+        completedLogin = null;
+        HideImport();
+        ShowSavedAccount();
     }
 
     internal void ShowDevicePreview()
@@ -236,8 +269,7 @@ public partial class MainWindow
         try
         {
             await ApplyBrowserLogin(attempt, null, CancellationToken.None);
-            Render();
-            Status(L.F("Профиль №{0} сохранён", store.Position(selected!)), true);
+            ShowSavedAccount();
         }
         catch (Exception error) when (IsBrowserLoginError(error))
         { Status(L.T("Вход не подтверждён"), details: DescribeBrowserLoginError(error)); }
@@ -281,6 +313,7 @@ public partial class MainWindow
 
     private static string DescribeBrowserLoginError(Exception error) => error switch
     {
+        CliStartupException => error.Message,
         AuthCheckException or InvalidDataException => error.Message,
         System.ComponentModel.Win32Exception native => CodexRuntime.StartError(native),
         UnauthorizedAccessException => L.T("Нет доступа к папке входа. Проверьте права на запись."),

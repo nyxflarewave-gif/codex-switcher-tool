@@ -486,6 +486,23 @@ public partial class MainWindow
         await WaitForWheel();
         Verify(CardScroll.HorizontalOffset < 1, "wheel returns from the last profile to the first");
 
+        var finalProfile = store.Profiles.Last();
+        var previousAuth = store.ActiveIdentity();
+        ShowImport(finalProfile);
+        Click(LoginDetailsButton);
+        var resultPath = Path.Combine(store.DirectoryPath, "offscreen-login.json");
+        File.WriteAllText(resultPath, ProfileStore.Open(finalProfile)!.ToJsonString());
+        await ImportBrowserFile(resultPath, finalProfile, CancellationToken.None);
+        FinishBrowserLogin();
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        UpdateLayout();
+        var savedCard = cards[finalProfile].Button;
+        Verify(selected == finalProfile && !NotesOverlay.IsVisible && !ImportOverlay.IsVisible &&
+            MainArea.IsEnabled && ReadNotesFields().IsEmpty && previousAuth == store.ActiveIdentity() &&
+            savedCard.TranslatePoint(new Point(), CardScroll).X >= -1 &&
+            savedCard.TranslatePoint(new Point(savedCard.ActualWidth, 0), CardScroll).X <= CardScroll.ViewportWidth + 1,
+            "browser callback selects and reveals the saved card without switching the desktop session");
+
         async Task WaitForWheel()
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));

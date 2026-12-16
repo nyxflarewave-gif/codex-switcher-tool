@@ -1,10 +1,10 @@
-Switcher Tool 1.9.28   /   Windows x64
+Switcher Tool 1.9.29   /   Windows x64
 
 1. Extract the ZIP and open SwitcherTool.exe.
 2. Check your current Codex card or choose + Add → Sign in with Codex.
 3. For a different browser profile, use Copy link on this PC.
 4. Save your work. Choose a card and click Select, even if Codex is closed. If prompted, click Sign in again.
-5. Settings → Codex & CLI setup checks both installations. The app asks before installing a missing CLI.
+5. Settings → Codex & CLI setup checks both installations. If needed, sign-in downloads the CLI automatically (about 200 MB).
 6. Auto-switch accounts and Auto-resume chats are on by default. Turn either off in Settings if you prefer manual control.
 7. Quit from the tray before replacing the EXE. Keep your sign-in files and notes private.
 
@@ -12,7 +12,7 @@ Switcher Tool 1.9.28   /   Windows x64
 2. Проверьте карточку Codex или нажмите + Добавить → Войти через Codex.
 3. Для другого браузера на том же ПК нажмите Копировать ссылку.
 4. Сохраните работу. Откройте карточку и нажмите «Выбрать», даже если Codex закрыт. Если сеанс завершён, нажмите «Войти заново».
-5. Настройки → Установка Codex & CLI покажет оба компонента. Перед установкой CLI появится запрос.
+5. Настройки → Установка Codex & CLI покажет оба компонента. При входе программа сама скачает недостающий CLI (около 200 МБ).
 6. «Автосмена аккаунтов» и «Автопродолжение чатов» включены по умолчанию. Отключите их в настройках, если предпочитаете ручное управление.
 7. Перед обновлением полностью выйдите через трей. Храните данные входа и заметки при себе.
 

@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/cffcb36d-7196-4956-995e-306888c15d62
 | --- | --- |
 | [![Browser sign-in](media/login-en.png)](media/login-en.png) | [![Automation and language options](media/settings-en.png)](media/settings-en.png) |
 
-**Settings → Codex & CLI setup** checks both components. The app asks before installing the CLI through WinGet.
+**Settings → Codex & CLI setup** checks both components. If needed, the CLI downloads automatically at sign-in (about 200 MB).
 
 </details>
 

@@ -51,7 +51,7 @@ public partial class MainWindow
             UpdateSetup(result);
             if (installError != null && !(desktop ? result.Desktop : result.Cli))
                 RuntimeStatus.Text = installError;
-            else if (!preview && (!result.Cli || !result.Desktop) && !CodexRuntime.HasInstaller && result.Message == null)
+            else if (!preview && !result.Desktop && !CodexRuntime.HasInstaller && result.Message == null)
                 RuntimeStatus.Text = L.T("WinGet недоступен. Используйте инструкцию ниже.");
         }
         catch (OperationCanceledException) when (check.IsCancellationRequested) { }
@@ -75,14 +75,12 @@ public partial class MainWindow
     {
         if (preview || setupRunning || busy) return;
         bool desktop = ReferenceEquals(sender, InstallDesktopButton);
-        if (!CodexRuntime.HasInstaller)
+        if (desktop && !CodexRuntime.HasInstaller)
         {
             RuntimeStatus.Text = L.T("WinGet недоступен. Используйте инструкцию ниже.");
             return;
         }
-        var prompt = desktop ? L.T("Установить Codex через WinGet и принять условия пакета и источника?")
-            : L.T("Установить Codex CLI через WinGet и принять условия пакета и источника?");
-        if (MessageBox.Show(this, prompt, "Switcher Tool", MessageBoxButton.YesNo,
+        if (desktop && MessageBox.Show(this, L.T("Установить Codex через WinGet и принять условия пакета и источника?"), "Switcher Tool", MessageBoxButton.YesNo,
                 MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         setupRunning = true; busy = true; UpdateControls();
         InstallCliButton.IsEnabled = InstallDesktopButton.IsEnabled = false;
@@ -91,11 +89,23 @@ public partial class MainWindow
         string? installError = null;
         try
         {
-            if (!await Task.Run(() => CodexRuntime.Install(desktop)))
+            if (!desktop)
+            {
+                var progress = new Progress<string>(text => { if (setupRunning) RuntimeStatus.Text = text; });
+                var result = await CodexRuntime.EnsureCli(text => RuntimeStatus.Text = text, CancellationToken.None,
+                    () => CheckRuntime(CancellationToken.None), async () =>
+                    {
+                        await Task.Run(() => PortableCli.Ensure(PortableCli.Root, progress, CancellationToken.None));
+                        return true;
+                    });
+                if (!result.Cli) installError = result.Message;
+            }
+            else if (!await Task.Run(CodexRuntime.InstallDesktop))
                 installError = L.T("Проверьте установку по инструкции.");
             else
                 installError = L.T("Установка завершена. Повторите проверку через минуту.");
         }
+        catch (InvalidDataException ex) { installError = ex.Message; }
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException or InvalidOperationException)
         { installError = L.T("Не удалось запустить WinGet. Используйте инструкцию ниже."); }
         finally

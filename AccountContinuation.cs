@@ -84,6 +84,13 @@ public partial class MainWindow
             if (launches != plan.LaunchAttempts)
                 journal?.Continuation(desktopReady ? "recoveryOpened" : "recoveryLaunchDeferred", plan.Items.Count);
             if (!desktopReady) return;
+            var cli = sendQueue is null ? await CodexRuntime.VerifiedCli() : null;
+            if (sendQueue is null && cli is null)
+            {
+                journal?.Continuation("senderUnavailable", plan.Items.Count, "cliNotReady");
+                Status(L.T("Настройки → Установка Codex & CLI"));
+                return;
+            }
             before = plan.Items.ToDictionary(item => item.Thread, item => (item.State, item.Reason));
             await ContinuationRunner.Run(plan, () => file.Save(plan), Allowed,
                 id => Task.Run(() => CodexContinuation.Latest(home, id)),
@@ -94,7 +101,7 @@ public partial class MainWindow
                 }),
                 id => CodexContinuation.HasQueued(home, id) || CodexContinuation.NativeGoal(home, id),
                 recoverable: ContinuationFailure,
-                send: sendQueue ?? (item => CodexContinuation.Queue(home, item.Thread, item.Command, receipt => item.ReceiptId = receipt)),
+                send: sendQueue ?? (item => CodexContinuation.Queue(cli!, home, item.Thread, item.Command, receipt => item.ReceiptId = receipt)),
                 waitForResume: waitForResume,
                 ownsChat: ownsChat ?? (id => CodexThreadOwnership.DesktopOwns(home, id)));
             ReportContinuation(plan, before);

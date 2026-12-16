@@ -9,7 +9,8 @@ public partial class MainWindow
 {
     // Preview windows have no tray, polling or automatic actions. Only these checks supply a
     // private login directory and a clipboard sink. No sign-in link is written to a log.
-    private sealed record CliTest(string Directory, Func<CancellationToken, Task<CodexRuntime.Status>> Probe, Action<string> OnCopy);
+    private sealed record CliTest(string Directory, Func<CancellationToken, Task<CodexRuntime.Status>> Probe, Action<string> OnCopy,
+        string? PortableRoot = null);
     private CliTest? cliTest;
     private Task<CodexRuntime.Status> CheckRuntime(CancellationToken token) =>
         cliTest?.Probe(token) ?? CodexRuntime.Check(token);
@@ -43,6 +44,11 @@ public partial class MainWindow
             };
         });
         Verify(calls == 4 && fallback.Executable == "valid" && fallback.Cli && fallback.Message == null, "skip invalid and duplicate CLI paths");
+        var usable = await CodexRuntime.Probe(true, ["incompatible", "working"], CancellationToken.None,
+            name => name == "incompatible" ? throw new Win32Exception(216) : Task.FromResult((0, "codex-cli 0.177.4")));
+        Verify(usable.Executable == "working" && usable.Desktop &&
+            CodexContinuation.QueueCommand(usable.Executable, path, Guid.NewGuid(), "Continue").FileName == "working",
+            "Win32 216 falls through to the validated CLI for chat continuation too");
         Verify(DescribeBrowserLoginError(new Win32Exception(216)).Contains("216")
             && !DescribeBrowserLoginError(new IOException("private file")).Contains("private file")
             && BrowserSignIn.ResponseError(2, false, "address already in use").Contains("Порт")
@@ -96,6 +102,58 @@ public partial class MainWindow
             Click(view.CloseImportButton);
             view.store.SetLanguage("ru");
             view.ApplyLanguage();
+        }
+        finally { view.Close(); }
+    }
+
+    internal static async Task VerifyPortable(string folder)
+    {
+        var path = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(path, "чистая установка", "runtime");
+        var progress = new Progress<string>();
+        Verify(!RetryStartup(new IOException(), true, default)
+            && !RetryStartup(new InvalidDataException(), false, default)
+            && !RetryStartup(new Win32Exception(5), false, default)
+            && RetryStartup(new Win32Exception(216), false, default), "retry only before prompt and not on access denial");
+        try
+        {
+            await PortableCli.Ensure(root, progress, default, (s,t) => { s.SetLength(200440535); return Task.CompletedTask; });
+            throw new InvalidOperationException("Accepted invalid archive");
+        }
+        catch (InvalidDataException ex) { Verify(ex.Message.Contains(L.T("Архив CLI не прошёл проверку. Повторите загрузку.")), "invalid hash"); }
+        using var cancel = new CancellationTokenSource();
+        try
+        {
+            await PortableCli.Ensure(root, progress, cancel.Token, (s,t) => { cancel.Cancel(); return Task.FromCanceled(t); });
+            throw new InvalidOperationException("Ignored cancellation");
+        }
+        catch (OperationCanceledException) { }
+        Verify(!Directory.EnumerateFiles(root).Any(), "failed and cancelled installs leave no partial file");
+        var view = SetupTestWindow(path);
+        var copied = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int checks = 0, links = 0;
+        var home = Path.Combine(path, "empty home");
+        view.cliTest = new(home, _ => Task.FromResult(++checks == 1
+            ? new CodexRuntime.Status(false, true, "broken", Path.Combine(path, "vanished.exe"))
+            : new CodexRuntime.Status(false, false, "missing")),
+            link => { links++; copied.TrySetResult(BrowserSignIn.IsOpenAiLoginUrl(link)); }, root);
+        try
+        {
+            view.Show();
+            Click(view.AddAccountButton);
+            Click(view.CopyLoginLinkButton);
+            var task = view.loginTask!;
+            var done = await Task.WhenAny(copied.Task, task, Task.Delay(TimeSpan.FromMinutes(9)));
+            if (done != copied.Task) throw new InvalidOperationException("Portable setup: " + view.ImportStatus.Text);
+            Verify(await copied.Task && checks == 2 && links == 1, "failed launch recovered with one validated link");
+            Click(view.CloseImportButton);
+            await task.WaitAsync(TimeSpan.FromSeconds(9));
+            var cached = await PortableCli.Ensure(root, progress, default, (_,_) => throw new InvalidOperationException("duplicate download"));
+            var cli = await CodexRuntime.Probe(false, [cached], default);
+            Verify(cli.Cli && !File.Exists(Path.Combine(home, "auth.json")) && !File.Exists(view.store.ActivePath)
+                && view.store.Profiles.Count == 0, "CLI ready, sign-in left untouched");
+            File.WriteAllText(Path.Combine(folder, "portable-result.json"), JsonSerializer.Serialize(new
+                { Pass = true, cli.Version, Prompts = links, FreshInstall = true, Cached = true, Cancelled = true, BadHashRejected = true }));
         }
         finally { view.Close(); }
     }

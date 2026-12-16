@@ -116,6 +116,22 @@ public partial class MainWindow
                 && view.ImportStatus.ActualHeight <= view.ImportStatus.FontSize * 2,
                 "copied link instructions fit on one line in " + language);
             capture(view, Path.Combine(folder, language + "-copied.png"), 120);
+            Verify(!view.LoginDetailsButton.IsVisible, "empty sign-in must not display another account's details");
+            view.HideImport();
+            view.ShowImport(store.Profiles[0]);
+            view.ShowCopiedLinkStatus();
+            view.UpdateLayout();
+            var detailsButton = view.LoginDetailsButton;
+            var actions = view.ImportActions;
+            var origin = detailsButton.TranslatePoint(new Point(), actions);
+            var sourcesRight = view.CurrentProfileButton.TranslatePoint(new Point(view.CurrentProfileButton.ActualWidth, 0), actions);
+            Verify(detailsButton.IsVisible && origin.X - sourcesRight.X >= 7 && Math.Abs(origin.Y - sourcesRight.Y) < 1
+                && Math.Abs(detailsButton.ActualHeight - view.CurrentProfileButton.ActualHeight) < 1
+                && Math.Abs(origin.X + detailsButton.ActualWidth - actions.ActualWidth) < 1
+                && Math.Abs(actions.ActualWidth - view.TokenBox.ActualWidth) < 1,
+                "account details fits at the bottom right and aligns with the input and import buttons in " + language);
+            foreach (var percent in new[] { 100, 125, 150, 200 })
+                capture(view, Path.Combine(folder, language + "-update-" + percent + ".png"), percent * .96);
             view.HideImport();
             view.SettingsOpen = true;
             view.UpdateLayout();

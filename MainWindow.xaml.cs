@@ -624,6 +624,24 @@ public partial class MainWindow : Window
 
     private void CancelImport(object sender, RoutedEventArgs e) => HideImport();
 
+    private void ShowSavedAccount()
+    {
+        if (selected is not { } saved) return;
+        StopWheelScroll();
+        Render();
+        UpdateLayout();
+        if (cards.TryGetValue(saved, out var item))
+        {
+            var card = item.Button;
+            var left = card.TranslatePoint(new Point(), CardScroll).X;
+            var right = left + card.ActualWidth;
+            if (left < 0 || right > CardScroll.ViewportWidth)
+                CardScroll.ScrollToHorizontalOffset(CardScroll.HorizontalOffset + left
+                    - Math.Max(0, (CardScroll.ViewportWidth - card.ActualWidth) / 2));
+        }
+        Status(L.F("Профиль №{0} сохранён", store.Position(saved)), true);
+    }
+
     private async Task SaveImport(Func<string> getSource)
     {
         if (importing || browserLogin != null) return;
@@ -638,10 +656,7 @@ public partial class MainWindow : Window
             ImportOverlay.IsEnabled = false;
             await CheckAndSaveImport(auth, target, CancellationToken.None);
             HideImport();
-            Render();
-            if (CardRow.Children.OfType<Button>().FirstOrDefault(b => b.Tag == selected) is { } card)
-                card.BringIntoView();
-            Status(L.F("Профиль №{0} сохранён", store.Position(selected!)), true);
+            ShowSavedAccount();
         }
         catch (InvalidDataException e) { ImportStatus.Text = e.Message; }
         catch (AuthCheckException e) { ImportStatus.Text = e.Message; }

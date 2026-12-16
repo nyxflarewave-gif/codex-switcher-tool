@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 namespace SwitcherTool;
 
 internal sealed record SignInPrompt(string Address, string? DeviceCode);
+internal sealed class CliStartupException(string message) : IOException(message);
 
 internal static class BrowserSignIn
 {
@@ -49,7 +50,8 @@ internal static class BrowserSignIn
     internal static async Task RunInDirectory(string directory, bool useDeviceCode,
         IProgress<SignInPrompt>? prompt, CancellationToken cancellation, Action<string?>? read = null, string? executable = null)
     {
-        executable ??= LocateCli();
+        executable ??= await CodexRuntime.VerifiedCli(cancellation)
+            ?? throw new FileNotFoundException(L.T("Установите CLI или нажмите «Из Codex»."));
         if (read is null) Directory.CreateDirectory(directory);
         var start = new ProcessStartInfo(executable)
         {
@@ -134,6 +136,8 @@ internal static class BrowserSignIn
                 {
                     var message = await ReadMessage(timeout.Token);
                     if (message.Int("id") != id) continue;
+                    if (id == 1 && message.Field("error") is not null)
+                        throw new CliStartupException(L.T("Обновите Codex CLI и повторите проверку."));
                     if (message.Field("error") is { } error)
                         throw new InvalidDataException(ResponseError(id, useDeviceCode, error.Str("message")));
                     return message.Field("result");
@@ -150,7 +154,7 @@ internal static class BrowserSignIn
                 if (line.Length == 0) continue;
                 return JsonNode.Parse(line);
             }
-            throw new InvalidDataException(L.T("Codex закрылся до завершения входа."));
+            throw new CliStartupException(L.T("Codex закрылся до завершения входа."));
         }
     }
 
@@ -200,9 +204,4 @@ internal static class BrowserSignIn
         return values.Length == 1 && values[0].Length > prefix.Length;
     }
 
-    internal static string LocateCli()
-    {
-        if (CodexRuntime.FindCli() is { } located) return located;
-        throw new FileNotFoundException(L.T("Установите CLI или нажмите «Из Codex»."));
-    }
 }

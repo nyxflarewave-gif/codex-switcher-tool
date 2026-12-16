@@ -215,10 +215,10 @@ internal static class CodexContinuation
         return Delivery.Queued;
     }
 
-    internal static async Task<Delivery> Queue(string home, Guid thread, string text, Action<Guid>? accepted = null)
+    internal static async Task<Delivery> Queue(string cli, string home, Guid thread, string text, Action<Guid>? accepted = null)
     {
         Process? process;
-        try { process = Process.Start(QueueCommand(BrowserSignIn.LocateCli(), home, thread, text)); }
+        try { process = Process.Start(QueueCommand(cli, home, thread, text)); }
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { return Delivery.NotStarted; }
         if (process is null) return Delivery.NotStarted;
         using (process)

@@ -43,6 +43,9 @@ public partial class MainWindow
         PasteNotesButton.Visibility = SaveNotesButton.Visibility = CancelNotesButton.Visibility =
             fromLogin ? Visibility.Collapsed : Visibility.Visible;
         ReturnToLoginButton.Visibility = fromLogin ? Visibility.Visible : Visibility.Collapsed;
+        LoginOutcome.Text = fromLogin && browserLogin is not null
+            ? L.T("После входа окно закроется, и карточка аккаунта выделится.")
+            : "";
         NotesLogin.IsReadOnly = NotesMail.IsReadOnly = fromLogin;
         foreach (var box in new[] { NotesPassword, NotesMailPassword, NotesTwoFactor })
             box.Focusable = box.IsHitTestVisible = !fromLogin;
@@ -71,8 +74,9 @@ public partial class MainWindow
             var email = ProfileStore.TryInfo(profile)?.Email ?? "";
             if (fromLogin && string.IsNullOrWhiteSpace(notes.Login)) notes = notes with { Login = email };
             WriteNotesFields(notes);
-            NotesTitle.Text = L.F(fromLogin ? "Данные аккаунта №{0}" : "Заметки профиля №{0}", store.Position(profile));
+            NotesTitle.Text = L.F("Данные аккаунта №{0}", store.Position(profile));
             NotesIdentity.Text = email;
+            DetailsSeparator.Visibility = string.IsNullOrWhiteSpace(email) ? Visibility.Collapsed : Visibility.Visible;
             NotesStatus.Text = fromLogin && profile.ProtectedNotes == null ? L.T("Нет сохранённых данных для входа.") : "";
             if (fromLogin) ImportOverlay.Visibility = Visibility.Hidden;
             NotesOverlay.Visibility = Visibility.Visible;
@@ -85,8 +89,8 @@ public partial class MainWindow
         }
         catch (Exception error) when (error is CryptographicException or JsonException or InvalidDataException)
         {
-            if (fromLogin) ImportStatus.Text = L.T("Заметки не удалось открыть");
-            else Status(L.T("Заметки не удалось открыть"));
+            if (fromLogin) ImportStatus.Text = L.T("Не удалось открыть данные аккаунта.");
+            else Status(L.T("Не удалось открыть данные аккаунта."));
         }
     }
 
@@ -128,11 +132,11 @@ public partial class MainWindow
         {
             store.SaveNotes(profile, ReadNotesFields());
             DismissNotes();
-            Status(L.T("Заметки сохранены"), true);
+            Status(L.T("Данные аккаунта сохранены"), true);
         }
         catch (InvalidDataException error) { NotesStatus.Text = L.T(error.Message); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException)
-        { NotesStatus.Text = L.T("Заметки не сохранены."); }
+        { NotesStatus.Text = L.T("Не удалось сохранить данные."); }
     }
 
     private void CloseProfileNotes(object sender, RoutedEventArgs e) => DismissNotes();
@@ -192,7 +196,7 @@ public partial class MainWindow
         notesKey = null;
         if (NotesCodeRow is null) return;
         NotesCodeLabel.Text = "";
-        NotesCodeRow.Visibility = Visibility.Hidden;
+        NotesCodeRow.Visibility = Visibility.Collapsed;
         NotesCodeButton.Content = L.T("Получить код");
     }
 

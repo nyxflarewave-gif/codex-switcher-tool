@@ -27,8 +27,7 @@ internal static class CodexRuntime
             cancellation.ThrowIfCancellationRequested();
             if (current.Cli) return current;
             progress(L.T("Готовлю Codex CLI…"));
-            // Allow WinGet to finish even if the dialog closes. Verify the actual installation,
-            // including the case where WinGet reported an existing package.
+            // Recheck the actual installation even if another instance finished first.
             bool installed = await install();
             cancellation.ThrowIfCancellationRequested();
             var result = await locate();
@@ -153,12 +152,17 @@ internal static class CodexRuntime
         catch (Exception error) when (DiscoveryError(error)) { return null; }
     }
 
-    internal static string? FindCli() => Locations(Bundled()).FirstOrDefault(path => File.Exists(path) && IsConsoleProgram(path));
+    internal static async Task<string?> VerifiedCli(CancellationToken cancellation = default) =>
+        (await Check(cancellation)).Executable;
 
-    internal static Task<Status> Check(CancellationToken cancellation = default) => Task.Run(() =>
+    internal static Task<Status> Check(CancellationToken cancellation = default, ISet<string>? skip = null) => Task.Run(async () =>
     {
         var bundled = Bundled();
-        return Probe(InstalledCodex.HasDesktop(), Locations(bundled).Where(File.Exists), cancellation);
+        var result = await Probe(InstalledCodex.HasDesktop(),
+            Locations(bundled).Where(p => skip?.Contains(p) != true && File.Exists(p)), cancellation);
+        if (result.Cli || skip?.Contains(PortableCli.PathToExe(PortableCli.Root)) == true) return result;
+        if (await PortableCli.Installed(PortableCli.Root, cancellation) is not { } path) return result;
+        return await Probe(result.Desktop, [path], cancellation);
     }, cancellation);
 
     internal static string StartError(Win32Exception error) => error.NativeErrorCode switch
@@ -200,14 +204,11 @@ internal static class CodexRuntime
         return new(desktop, false, failure == null ? L.T("Не найден") : L.T("Недоступен"), Message: failure);
     }
 
-    internal static string[] InstallArguments(bool desktop) => desktop
-        ? ["install", "--id", "9PLM9XGG6VKS", "--source", "msstore", "--exact", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
-        : ["install", "--id", "OpenAI.Codex", "--source", "winget", "--exact", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
-
-    internal static async Task<bool> Install(bool desktop)
+    internal static async Task<bool> InstallDesktop()
     {
         if (!HasInstaller) return false;
-        return (await Run(Winget, InstallArguments(desktop), TimeSpan.FromMinutes(8))).Exit == 0;
+        return (await Run(Winget, ["install", "--id", "9PLM9XGG6VKS", "--source", "msstore", "--exact",
+            "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"], TimeSpan.FromMinutes(8))).Exit == 0;
     }
 
     private static async Task<(int Exit, string Output)> Run(string executable, string[] arguments, TimeSpan duration, CancellationToken cancellation = default)
