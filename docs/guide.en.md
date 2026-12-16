@@ -40,7 +40,9 @@ Hover over a setting or press Tab to focus it and see a short explanation.
 
 New installs enable automatic profile import, chat resumption and automatic account switching. Updates preserve your choices. **Auto** uses Russian for a Russian Windows display language and English otherwise. Select a language to override it.
 
-Turn on **Auto-switch accounts** to switch to an account with quota left when you hit a limit. To switch manually, open a card and click **Select**. Both actions restart Codex.
+To switch manually, open a card and click **Select**. This works even when Codex is closed.
+
+With **Auto-switch accounts** on, Switcher Tool can pick an account with quota left. When you switch, it restarts Codex or launches it if closed. With auto-switch off, start or restart Codex yourself.
 
 If CLI is missing, the app offers setup. Confirming starts WinGet with package and source agreements accepted. Decline to skip installation. [Codex CLI guide](https://developers.openai.com/codex/cli/)
 
@@ -48,7 +50,9 @@ If CLI is missing, the app offers setup. Confirming starts WinGet with package a
 
 - **Missing account.** Check your Codex sign-in and **Import from Codex**. Restart both apps after changing `CODEX_HOME`.
 - **Dash.** Click **Check**. If only a weekly quota is reported, the five-hour balance remains unknown.
-- **Sign-in required.** Select **Replace** and sign in to the same account again.
+- **Sign-in required.** Click **Sign in again** on the card and use the same account. Quotas reappear after a successful check.
+- **Check unavailable.** Check your connection and click **Check**. A temporary outage keeps your sign-in intact.
+- **No sign-in link.** Open **Settings → Codex & CLI setup** and check the CLI row. After installing or updating, click **Check again**. If the port is busy, close the other sign-in window or choose **Device code**.
 - **Notes.** Open the page icon to edit profile fields. **Get code** copies the current one-time code to the clipboard. Keep the key private and avoid clipboard sync for sensitive values.
 - **Updates.** Closing hides the window. Quit from the tray menu before replacing the EXE. Download the new release and verify its checksum.
 

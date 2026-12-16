@@ -1,0 +1,138 @@
+using System.ComponentModel;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+
+namespace SwitcherTool;
+
+public partial class MainWindow
+{
+    // Preview windows have no tray, polling or automatic actions. Only these checks supply a
+    // private login directory and a clipboard sink. No sign-in link is written to a log.
+    private sealed record CliTest(string Directory, Func<CancellationToken, Task<CodexRuntime.Status>> Probe, Action<string> OnCopy);
+    private CliTest? cliTest;
+    private Task<CodexRuntime.Status> CheckRuntime(CancellationToken token) =>
+        cliTest?.Probe(token) ?? CodexRuntime.Check(token);
+
+    private static MainWindow SetupTestWindow(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var store = new ProfileStore(Path.Combine(folder, "state"), Path.Combine(folder, "active", "auth.json"));
+        store.SetLanguage("ru");
+        return new MainWindow(store, preview: true) { ShowActivated = false };
+    }
+
+    internal static async Task VerifySetupErrors(string folder, Action<FrameworkElement,string> capture)
+    {
+        var path = Path.Combine(folder, "faults");
+        var view = SetupTestWindow(path);
+        var bad = Path.Combine(path, "broken.exe");
+        File.WriteAllText(bad, "Not a Windows executable");
+        var failure = await CodexRuntime.Probe(true, [bad], CancellationToken.None);
+        Verify(failure.Desktop && !failure.Cli && !string.IsNullOrEmpty(failure.Message), "Win32 failure isolated to CLI");
+        var calls = 0;
+        var fallback = await CodexRuntime.Probe(false, ["bad", "BAD", "timeout", "wrong", "valid"], CancellationToken.None, name =>
+        {
+            calls++;
+            return name switch
+            {
+                "bad" => throw new Win32Exception(5),
+                "timeout" => Task.FromResult((-1, "")),
+                "wrong" => Task.FromResult((0, "unrelated app")),
+                _ => Task.FromResult((0, "codex-cli 0.178.0-alpha.5\r\n"))
+            };
+        });
+        Verify(calls == 4 && fallback.Executable == "valid" && fallback.Cli && fallback.Message == null, "skip invalid and duplicate CLI paths");
+        Verify(DescribeBrowserLoginError(new Win32Exception(216)).Contains("216")
+            && !DescribeBrowserLoginError(new IOException("private file")).Contains("private file")
+            && BrowserSignIn.ResponseError(2, false, "address already in use").Contains("Порт")
+            && !BrowserSignIn.ResponseError(2, false, "unrelated").Contains("Порт"), "safe and specific login errors");
+        var pending = new TaskCompletionSource<CodexRuntime.Status>();
+        view.cliTest = new(path, _ => pending.Task, _ => throw new InvalidOperationException("unexpected copy"));
+        try
+        {
+            view.Show();
+            Click(view.RuntimeButton);
+            Verify(!view.RuntimeRefreshButton.IsEnabled && !view.MainArea.IsEnabled, "busy setup");
+            Click(view.RuntimeCloseButton);
+            Verify(view.MainArea.IsEnabled, "close pending setup");
+            view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(failure) };
+            Click(view.RuntimeButton);
+            pending.SetResult(fallback);
+            await view.Dispatcher.InvokeAsync(() => view.UpdateLayout());
+            Verify(view.DesktopReady.IsVisible && !view.CliReady.IsVisible && view.InstallCliButton.IsEnabled
+                && view.RuntimeStatus.Text == failure.Message && view.RuntimeRefreshButton.IsEnabled,
+                "failed CLI leaves Desktop, retry and install visible after stale result");
+            capture(view, Path.Combine(folder, "setup-unavailable-ru.png"));
+            var missing = await CodexRuntime.Probe(false, [], CancellationToken.None);
+            view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(missing) };
+            Click(view.RuntimeRefreshButton);
+            Verify(view.InstallCliButton.IsVisible && view.InstallDesktopButton.IsVisible, "neither installed");
+            view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(fallback) };
+            Click(view.RuntimeRefreshButton);
+            Verify(view.CliReady.IsVisible && view.InstallDesktopButton.IsVisible, "recheck after CLI installed");
+            Click(view.RuntimeCloseButton);
+            Click(view.AddAccountButton);
+            view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(failure) };
+            Click(view.CopyLoginLinkButton);
+            Verify(view.ImportStatus.Text.StartsWith(failure.Message!) && view.CopyLoginLinkButton.IsEnabled, "link failure with retry");
+            view.UpdateLayout();
+            capture(view, Path.Combine(folder, "link-unavailable-ru.png"));
+            view.cliTest = view.cliTest with { Probe = _ => Task.FromResult(missing) };
+            Click(view.CopyLoginLinkButton);
+            Verify(view.ImportStatus.Text == CodexRuntime.MissingInstaller, "no installer");
+            Click(view.CloseImportButton);
+        }
+        finally { view.Close(); }
+    }
+
+    // Opt-in check with an installed official CLI. Cancel at the validated prompt, without opening
+    // a browser, touching the Windows clipboard or importing an account.
+    internal static async Task VerifyLiveCli(string folder)
+    {
+        var path = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+        var view = SetupTestWindow(path);
+        var home = Path.Combine(path, "clean home");
+        var bad = Path.Combine(path, "broken.exe");
+        File.WriteAllText(bad, "Not a Windows executable");
+        int copies = 0, checks = 0;
+        var copied = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var normal = await CodexRuntime.Check();
+        Verify(normal.Cli && normal.Executable != null, "installed CLI discovery");
+        view.cliTest = new(home, token =>
+        {
+            checks++;
+            return CodexRuntime.Probe(normal.Desktop, [bad, normal.Executable!], token);
+        }, link =>
+        {
+            copies++;
+            copied.TrySetResult(BrowserSignIn.IsOpenAiLoginUrl(link));
+        });
+        try
+        {
+            view.Show();
+            Click(view.RuntimeButton);
+            for (var i = 0; i < 300 && view.setupCheck != null; i++) await Task.Delay(50);
+            Verify(view.CliReady.IsVisible && view.CliStatus.Text == normal.Version, "setup version");
+            Click(view.RuntimeCloseButton);
+            Click(view.AddAccountButton);
+            Click(view.CopyLoginLinkButton);
+            Click(view.CopyLoginLinkButton);
+            var task = view.loginTask ?? throw new InvalidOperationException("No login started");
+            var done = await Task.WhenAny(copied.Task, task, Task.Delay(65000));
+            Verify(done == copied.Task && await copied.Task && copies == 1 && checks == 2, "one validated link from the working CLI");
+            Click(view.CloseImportButton);
+            await task.WaitAsync(TimeSpan.FromSeconds(8));
+            Verify(view.browserLogin == null && view.store.Profiles.Count == 0 && !File.Exists(Path.Combine(home, "auth.json"))
+                && !File.Exists(view.store.ActivePath), "cancel before sign-in");
+            File.WriteAllText(Path.Combine(folder, "cli-result.json"), JsonSerializer.Serialize(new
+            { Pass = true, Version = normal.Version, normal.Desktop, Copies = copies, Recovered = true, Cancelled = true,
+                PackageDiscovery = Path.GetFileName(normal.Executable) == "codex-x86_64-pc-windows-msvc.exe" }));
+        }
+        finally
+        {
+            view.browserLogin?.Cancel();
+            view.Close();
+        }
+    }
+}

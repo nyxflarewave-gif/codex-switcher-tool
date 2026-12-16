@@ -40,6 +40,7 @@ internal sealed class Profile
     public UsageInfo? Usage { get; set; }
 
     internal DateTimeOffset LastQuotaStop { get; set; }
+    internal bool TemporaryReadFailure { get; set; }
     internal UsageInfo? UsageAtStop { get; set; }
     internal UsagePace Pace { get; } = new();
 
@@ -379,6 +380,9 @@ internal sealed class ProfileStore(string directory, string activePath)
         if (existing != null && existing != preferred)
             throw new InvalidDataException(L.F("Аккаунт уже сохранён в профиле №{0}.", Position(existing)));
         var previous = preferred is null ? null : TryInfo(preferred);
+        if (preferred is { SessionFailure: SessionFailure.Revoked } && previous != null
+            && SameCredentials(previous, incoming))
+            throw new InvalidDataException(L.T("Сеанс завершён. Войдите заново через браузер."));
         if (preferred?.ProtectedNotes is not null && previous is not null && previous.Identity != incoming.Identity)
             throw new InvalidDataException(L.T("В профиле есть заметки. Добавьте аккаунт отдельно."));
         if (previous?.Identity == incoming.Identity && previous.Full && !incoming.Full)
@@ -569,6 +573,7 @@ internal sealed class ProfileStore(string directory, string activePath)
     public void Activate(Profile profile, string? expectedActive = null, bool enforceExpectedActive = false,
         Func<bool>? canCommit = null)
     {
+        if (profile.SignInRequired) throw new InvalidDataException(L.T("Нужен повторный вход в аккаунт."));
         if (Open(profile) is not { } next) throw new InvalidDataException(L.T("Сначала войдите в аккаунт."));
         var info = AuthDocument.Inspect(next);
         if (!info.Full) throw new InvalidDataException(L.T("Для переключения нужен полный auth.json."));

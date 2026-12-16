@@ -1,7 +1,8 @@
 name: Windows checks
 on:
   push:
-    branches: [main]
+    branches: [main, fix/windows-setup]
+    tags: ['v*.*.*']
   pull_request:
 permissions:
   contents: read
@@ -18,5 +19,49 @@ jobs:
           dotnet-version: '10.0.x'
       - run: ./Build.ps1
         shell: pwsh
-      - run: ./Test.ps1
+      - name: Install a pinned portable Codex CLI without Desktop or a PATH alias
         shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP cli.zip
+          $target = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe'
+          if (Test-Path -LiteralPath $target) { throw 'Expected a fresh CLI installation' }
+          Invoke-WebRequest 'https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-x86_64-pc-windows-msvc.exe.zip' -OutFile $zip -MaximumRetryCount 2
+          if ((Get-FileHash $zip).Hash -ne 'F981B85130BABC82AD8618D4C132639E082574CE2EFBE4CE4B941F44E4628F3B') { throw 'CLI checksum mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $target
+      - name: Check selection, sign-in state, UI and a live CLI prompt
+        shell: pwsh
+        run: |
+          $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'empty codex home'
+          ./Test.ps1 -CheckPortableCli
+      - name: Package the tested binary and clean sources
+        if: github.event_name == 'push' && github.repository == 'nyxflarewave-gif/codex-switcher-tool'
+        shell: pwsh
+        run: ./Package.ps1 -Output "$env:RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag' && github.repository == 'nyxflarewave-gif/codex-switcher-tool'
+        with:
+          name: windows-release
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'nyxflarewave-gif/codex-switcher-tool'
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-release
+          path: release
+      - name: Publish the verified tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = @(Get-ChildItem -LiteralPath release -File | Where-Object Name -ne 'RELEASE.md' | ForEach-Object FullName)
+          if ($assets.Count -ne 7) { throw 'Unexpected release assets' }
+          gh release create $env:GITHUB_REF_NAME @assets --repo $env:GITHUB_REPOSITORY --verify-tag --title "Switcher Tool $env:GITHUB_REF_NAME" --notes-file release/RELEASE.md

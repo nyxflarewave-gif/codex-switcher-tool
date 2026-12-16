@@ -28,9 +28,6 @@ internal static class BrowserSignIn
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    public static Task Run(Guid attempt, bool useDeviceCode, IProgress<SignInPrompt> prompt, CancellationToken cancellation) =>
-        RunInDirectory(Path.GetDirectoryName(ResultFile(attempt))!, useDeviceCode, prompt, cancellation);
-
     internal static string? DisplayEmail(JsonNode? response)
     {
         var account = response.Field("account");
@@ -48,9 +45,9 @@ internal static class BrowserSignIn
     }
 
     internal static async Task RunInDirectory(string directory, bool useDeviceCode,
-        IProgress<SignInPrompt>? prompt, CancellationToken cancellation, Action<string?>? read = null)
+        IProgress<SignInPrompt>? prompt, CancellationToken cancellation, Action<string?>? read = null, string? executable = null)
     {
-        var executable = LocateCli();
+        executable ??= LocateCli();
         if (read is null) Directory.CreateDirectory(directory);
         var start = new ProcessStartInfo(executable)
         {
@@ -66,6 +63,9 @@ internal static class BrowserSignIn
         foreach (var argument in new[] { "app-server", "--listen", "stdio://" }) start.ArgumentList.Add(argument);
         if (read is null)
         {
+            start.WorkingDirectory = directory;
+            start.Environment.Remove("OPENAI_API_KEY");
+            start.Environment.Remove("CODEX_API_KEY");
             start.ArgumentList.Add("-c");
             start.ArgumentList.Add("cli_auth_credentials_store=file");
         }
@@ -97,7 +97,7 @@ internal static class BrowserSignIn
 
             while (true)
             {
-                var notice = await ReadMessage();
+                var notice = await ReadMessage(cancellation);
                 var payload = notice.Field("params");
                 if (notice.Str("method") != "account/login/completed" || payload.Str("loginId") != loginId) continue;
                 if (payload.Field("success") is JsonValue value && value.TryGetValue<bool>(out var success)
@@ -116,7 +116,7 @@ internal static class BrowserSignIn
             catch (OperationCanceledException)
             {
                 try { if (!process.HasExited) process.Kill(); }
-                catch (InvalidOperationException) { }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             }
         }
 
@@ -124,27 +124,42 @@ internal static class BrowserSignIn
 
         async Task<JsonNode?> ReadResponse(int id)
         {
-            while (true)
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(25));
+            try
             {
-                var message = await ReadMessage();
-                if (message.Int("id") != id) continue;
-                if (message.Field("error") != null)
-                    throw new InvalidDataException(useDeviceCode && id == 2
-                        ? L.T("Код недоступен. Проверьте настройки входа.")
-                        : L.T("Codex не смог открыть отдельный вход."));
-                return message.Field("result");
+                while (true)
+                {
+                    var message = await ReadMessage(timeout.Token);
+                    if (message.Int("id") != id) continue;
+                    if (message.Field("error") is { } error)
+                        throw new InvalidDataException(ResponseError(id, useDeviceCode, error.Str("message")));
+                    return message.Field("result");
+                }
             }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+            { throw new TimeoutException(); }
         }
 
-        async Task<JsonNode?> ReadMessage()
+        async Task<JsonNode?> ReadMessage(CancellationToken token)
         {
-            while (await process.StandardOutput.ReadLineAsync(cancellation) is { } line)
+            while (await process.StandardOutput.ReadLineAsync(token) is { } line)
             {
                 if (line.Length == 0) continue;
                 return JsonNode.Parse(line);
             }
-            throw new IOException(L.T("Codex закрылся до завершения входа."));
+            throw new InvalidDataException(L.T("Codex закрылся до завершения входа."));
         }
+    }
+
+    internal static string ResponseError(int id, bool device, string? message)
+    {
+        if (id == 1) return L.T("Обновите Codex CLI и повторите проверку.");
+        if (device) return L.T("Код недоступен. Проверьте настройки входа.");
+        if (message?.Contains("10048", StringComparison.Ordinal) == true
+            || message?.Contains("address already in use", StringComparison.OrdinalIgnoreCase) == true)
+            return L.T("Порт входа занят. Завершите другой вход или выберите «Код устройства».");
+        return L.T("Не удалось получить ссылку. Попробуйте «Код устройства».");
     }
 
     internal static SignInPrompt ParsePrompt(JsonNode? result, bool useDeviceCode)

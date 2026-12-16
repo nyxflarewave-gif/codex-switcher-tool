@@ -230,7 +230,7 @@ public partial class MainWindow : Window
         DeleteButton.IsEnabled = !busy && !resumeSending;
         ReplaceButton.IsEnabled = NotesButton.IsEnabled = !busy && !resumeSending && selected?.ProtectedCardLabel is null;
         AddAccountButton.IsEnabled = !busy && !importing && !resumeSending;
-        if (busy || resumeSending || autoChecking) ActivateButton.IsEnabled = false;
+        UpdateSelectionAction(store.AppliedIdentity());
     }
 
     private const double CardWidth = 115;
@@ -378,6 +378,7 @@ public partial class MainWindow : Window
 
     private static string CardStatus(Profile profile, AuthInfo? info, bool invalid)
     {
+        if (profile.SessionFailure == SessionFailure.Revoked) return L.T("Нужен вход");
         if (invalid) return L.T("Нужен вход");
         if (profile.Usage is { } usage) return Plan(ReportedPlan(usage, info));
         if (profile.Problem is not null) return L.T("Ошибка");
@@ -419,6 +420,20 @@ public partial class MainWindow : Window
     private static string Percent(Limit? window) => window is null ? "—" : $"{100 - window.Used}%";
     private static string At(DateTimeOffset? date) => date?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
 
+    private void UpdateSelectionAction(string? active)
+    {
+        if (selected is not { } profile) { ActivateButton.IsEnabled = false; return; }
+        var info = ProfileStore.TryInfo(profile);
+        bool signIn = NeedsSignIn(profile, info);
+        bool applied = info != null && info.Identity == active;
+        bool verified = applied && !signIn && profile.Usage != null && profile.Problem == null;
+        ActivateButton.IsEnabled = !busy && !importing && !resumeSending && !autoChecking
+            && (signIn || !verified && info is { Full: true });
+        ActivateButton.Content = profile.ProtectedCardLabel != null && info == null ? L.T("Войти через Codex")
+            : signIn ? L.T("Войти заново") : verified ? L.T("Выбран")
+            : applied ? L.T("Проверить вход") : L.T("Выбрать");
+    }
+
     private void RenderDetail(string? active)
     {
         NoSelection.Visibility = selected is null ? Visibility.Visible : Visibility.Collapsed;
@@ -440,9 +455,7 @@ public partial class MainWindow : Window
         ProfileIdentity.Text = info?.Email ?? ProfileStore.PendingAddress(profile) ?? (info is null ? L.T("Вход не выполнен") : L.T("Аккаунт ChatGPT"));
         CheckButton.IsEnabled = !busy && !resumeSending && !autoChecking && info is not null;
         NotesButton.IsEnabled = ReplaceButton.IsEnabled = !busy && !resumeSending && !pending;
-        ActivateButton.IsEnabled = !busy && !resumeSending && !autoChecking && (needsSignIn || (!isActive && info is { Full: true }));
-        ActivateButton.Content = pending ? L.T("Войти через Codex") : needsSignIn ? L.T("Войти заново") : isActive ? L.T("Выбран")
-            : isApplied ? L.T("Проверить вход") : L.T("Выбрать");
+        UpdateSelectionAction(active);
         DetailRows.Children.Clear();
 
         var grid = new Grid();
@@ -463,14 +476,15 @@ public partial class MainWindow : Window
 
         var plan = ReportedPlan(usage, info);
         var title = !string.IsNullOrWhiteSpace(plan) ? Plan(plan) : L.T("не подтверждён");
-        var authStatus = L.Problem(profile.Problem) ?? (needsSignIn ? L.T("нужен повторный вход")
+        var authStatus = profile.SessionFailure == SessionFailure.Revoked ? L.T("сеанс завершён. Войдите заново.")
+            : L.Problem(profile.Problem) ?? (needsSignIn ? L.T("нужен повторный вход")
             : usage != null ? L.T("подтверждён") : L.T("ожидает проверки"));
         if (info?.SubscriptionUntil is { } until && title is not ("Free" or "Guest"))
             Detail(left, L.F("Подписка: {0} до {1}", title, At(until)), wrap: true);
         else
             Detail(left, L.F("Тариф: {0}", title));
         Detail(left, L.F("Вход: {0}", authStatus), wrap: true);
-        Detail(left, L.F("Токен до: {0}", At(info?.Expires)));
+        if (!needsSignIn) Detail(left, L.F("Токен до: {0}", At(info?.Expires)));
 
         if (usage != null) Detail(left, $"{(profile.Problem is null ? L.T("Проверено") : L.T("Последняя проверка"))}: {usage.CheckedAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}");
 
@@ -606,6 +620,7 @@ public partial class MainWindow : Window
             TokenBox.Clear();
             ImportOverlay.IsEnabled = true;
             importing = false;
+            UpdateControls();
         }
     }
 
@@ -837,7 +852,8 @@ public partial class MainWindow : Window
         await SelectCurrent(CodexDesktopRestart.Switch, CodexDesktopRestart.IsDesktopStopped);
     }
 
-    private async Task SelectCurrent(Func<Action, Action, Task<CodexRestartResult>> restartDesktop, Func<bool> stopped)
+    private async Task SelectCurrent(Func<Action, Action, Task<CodexRestartResult>> restartDesktop, Func<bool> stopped,
+        Func<Task<bool>>? startClosed = null)
     {
         if (selected is not { } profile || busy || importing || autoChecking || resumeSending || !MainArea.IsEnabled) return;
         if (NeedsSignIn(profile, ProfileStore.TryInfo(profile)))
@@ -860,7 +876,7 @@ public partial class MainWindow : Window
         Status(L.F("Проверяю профиль №{0}…", store.Position(profile)));
         try
         {
-            if (!HasRecentVerifiedUsage(profile) && !await CheckProfile(profile, quotaOnly: true))
+            if (!HasRecentVerifiedUsage(profile) && !await VerifyManualChoice(profile))
             {
                 ShowProfileCheckError(profile);
                 return;
@@ -869,10 +885,24 @@ public partial class MainWindow : Window
             {
                 if (store.ActiveIdentity() != activeBeforeCheck)
                     throw new InvalidDataException(L.T("За время проверки Codex сменил аккаунт. Повторите выбор."));
-                if (outgoing is not null && outgoing != profile && store.AutoResume)
-                    await CaptureContinuation(outgoing, profile, afterExit: stopped());
-                Status(L.T("Закрываю Codex…"));
-                var result = await restartDesktop(SelectProfile, () => Status(L.T("Открываю Codex…")));
+                bool alreadyClosed = stopped();
+                if (outgoing is not null && outgoing != profile && !outgoing.SignInRequired && store.AutoResume)
+                    await CaptureContinuation(outgoing, profile, afterExit: alreadyClosed);
+                CodexRestartResult result;
+                if (alreadyClosed)
+                {
+                    // Activate checks the desktop state again at commit time. Never close an app
+                    // that someone opened after the initial check.
+                    SelectProfile();
+                    Status(L.T("Открываю Codex…"));
+                    var launch = startClosed ?? CodexDesktopRestart.StartClosedDesktop;
+                    result = await launch() ? CodexRestartResult.Restarted : CodexRestartResult.NeedsLaunch;
+                }
+                else
+                {
+                    Status(L.T("Закрываю Codex…"));
+                    result = await restartDesktop(SelectProfile, () => Status(L.T("Открываю Codex…")));
+                }
                 lastActive = store.ActiveIdentity();
                 switch (result)
                 {
@@ -880,7 +910,7 @@ public partial class MainWindow : Window
                         Status(L.T("Codex остался открыт"));
                         break;
                     case CodexRestartResult.Restarted:
-                        if (outgoing is not null && outgoing != profile && store.AutoResume)
+                        if (outgoing is not null && outgoing != profile && !outgoing.SignInRequired && store.AutoResume)
                         {
                             RetargetContinuation(outgoing, profile);
                             nextContinuationCheck = DateTimeOffset.MinValue;
@@ -897,7 +927,7 @@ public partial class MainWindow : Window
             {
                 SelectProfile();
                 lastActive = store.ActiveIdentity();
-                Status(L.F("Профиль выбран. Перезапустите Codex"), true);
+                Status(stopped() ? L.T("Профиль выбран. Откройте Codex") : L.T("Профиль выбран. Перезапустите Codex"), true);
             }
 
             void SelectProfile()
@@ -912,6 +942,11 @@ public partial class MainWindow : Window
             }
         }
         catch (InvalidDataException failure) { Status(L.T("Профиль не переключён"), details: failure.Message); }
+        catch (Exception failure) when (failure is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            Status(store.AppliedIdentity() == ProfileStore.IdentityOf(profile)
+                ? L.T("Профиль выбран. Откройте Codex") : L.T("Профиль не переключён"));
+        }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or CryptographicException)
         { Status(L.T("Не удалось записать auth.json")); }
         finally
@@ -921,6 +956,21 @@ public partial class MainWindow : Window
         }
     }
 
+    // Retry an interrupted quota read once. Never retry a rejected session, a refresh,
+    // a rate limit, or a request for a sign-in which has changed in the meantime.
+    private async Task<bool> VerifyManualChoice(Profile profile)
+    {
+        var revision = profile.ProtectedAuth;
+        if (await CheckProfile(profile, quotaOnly: true)) return true;
+        if (!profile.TemporaryReadFailure || profile.SignInRequired || !ReferenceEquals(revision, profile.ProtectedAuth))
+            return false;
+        Status(L.T("Нет ответа. Повторяю проверку…"));
+        await Task.Delay(500);
+        if (!ReferenceEquals(revision, profile.ProtectedAuth) || profile.SignInRequired
+            || ProfileStore.TryInfo(profile)?.Expires <= DateTimeOffset.UtcNow) return false;
+        return await CheckProfile(profile, quotaOnly: true);
+    }
+
     private async Task RunAutomaticChecks()
     {
         if (automaticRunning || !CanCheckProfiles()) return;
@@ -928,6 +978,9 @@ public partial class MainWindow : Window
         try
         {
             await WatchActive();
+            if (!CanCheckProfiles()) return;
+            await CheckDesktopSession();
+            if (!CanCheckProfiles()) return;
             if (limitRefresh.IsDue && store.Profiles.Any(p => p.ProtectedAuth is not null))
                 await CheckProfiles(store.Profiles.Where(p => p.ProtectedAuth is not null).ToArray(), all: true, background: true);
             if (CanCheckProfiles()) await RunAutoSwitch();
@@ -1010,6 +1063,7 @@ public partial class MainWindow : Window
 
     private async Task<bool> CheckProfile(Profile profile, bool quotaOnly = false)
     {
+        profile.TemporaryReadFailure = false;
         try
         {
             if (ProfileStore.Open(profile) is not { } auth) return false;
@@ -1021,7 +1075,13 @@ public partial class MainWindow : Window
                 info = AuthDocument.Inspect(auth);
             }
 
-            if (profile.SessionFailure == SessionFailure.Revoked) return false;
+            if (profile.SessionFailure == SessionFailure.Revoked)
+            {
+                profile.Problem ??= L.T("Сеанс завершён. Войдите заново через браузер.");
+                profile.CheckedAuth = null;
+                profile.Usage = null;
+                return false;
+            }
             if (info.Expires <= DateTimeOffset.UtcNow)
             {
                 info = await Refresh(profile, auth);
@@ -1029,6 +1089,12 @@ public partial class MainWindow : Window
             }
 
             try { return await VerifyUsage(profile, info, quotaOnly); }
+            catch (Exception issue) when (issue is HttpRequestException or TaskCanceledException
+                or AuthCheckException { Temporary: true })
+            {
+                profile.TemporaryReadFailure = true;
+                throw;
+            }
             catch (AuthCheckException failure) when (failure.AccessRejected && info.Full)
             {
                 var current = ReadCurrent(info);
@@ -1052,10 +1118,10 @@ public partial class MainWindow : Window
                 if (authFailure.SignInRequired) SetSessionFailure(profile, SessionFailure.Revoked);
                 else if (authFailure.AccessRejected) SetSessionFailure(profile, SessionFailure.AccessRejected);
             }
+            profile.CheckedAuth = null;
             if (profile.SignInRequired)
             {
                 profile.Usage = null;
-                profile.CheckedAuth = null;
             }
             profile.Problem = failure is AuthCheckException ? failure.Message : L.T("Проверка недоступна. Повторите попытку.");
             journal?.QuotaFailed(profile, profile.SessionFailure switch
@@ -1070,6 +1136,11 @@ public partial class MainWindow : Window
 
     private void SetSessionFailure(Profile profile, SessionFailure failure)
     {
+        if (failure != SessionFailure.None)
+        {
+            profile.Usage = null;
+            profile.CheckedAuth = null;
+        }
         try { store.RecordSessionFailure(profile, failure); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

@@ -8,8 +8,10 @@ using System.Text.Json.Nodes;
 
 namespace SwitcherTool;
 
-internal sealed class AuthCheckException(string message, bool signInRequired = false, bool accessRejected = false) : Exception(message)
+internal sealed class AuthCheckException(string message, bool signInRequired = false, bool accessRejected = false,
+    bool temporary = false) : Exception(message)
 {
+    public bool Temporary { get; } = temporary;
     public bool SignInRequired { get; } = signInRequired;
     public bool AccessRejected { get; } = accessRejected;
 }
@@ -36,12 +38,13 @@ internal static class CodexService
             ["refresh_token"] = info.Refresh
         }.ToJsonString(), Encoding.UTF8, "application/json");
         var (status, body) = await SendAsync(request);
-        var code = (body.Field("error").Str("code") ?? body.Str("error") ?? body.Str("code"))?.ToLowerInvariant();
+        if ((int)status >= 500 || status == HttpStatusCode.TooManyRequests) throw StatusError(status);
+        var code = ErrorCode(body);
         var reason = code switch
         {
             "refresh_token_reused" => L.T("Токен уже обновлялся в другой сессии."),
             "refresh_token_expired" => L.T("Истёк срок токена обновления."),
-            "refresh_token_invalidated" or "token_revoked" => L.T("OpenAI отозвал сессию."),
+            "refresh_token_invalidated" or "refresh_token_revoked" or "token_revoked" => L.T("OpenAI отозвал сессию."),
             "invalid_refresh_token" or "invalid_grant" => L.T("OpenAI отклонил токен обновления."),
             _ when status == HttpStatusCode.Unauthorized => L.T("OpenAI отклонил сохранённую авторизацию."),
             _ => null
@@ -60,6 +63,13 @@ internal static class CodexService
         return next;
     }
 
+    private static string? ErrorCode(JsonNode? body) =>
+        (body.Field("error").Str("code") ?? body.Str("error") ?? body.Str("code"))?.Trim().ToLowerInvariant();
+
+    internal static bool IsRevocation(HttpStatusCode status, JsonNode? body) =>
+        status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest
+        && ErrorCode(body) is "token_revoked" or "refresh_token_revoked" or "refresh_token_invalidated";
+
     public static async Task<UsageInfo> GetUsageAsync(AuthInfo auth, Action<UsageInfo>? onQuota = null,
         bool includeResetDetails = true)
     {
@@ -67,13 +77,10 @@ internal static class CodexService
         // Optional credit details must not delay the primary limits shown on cards.
         var resetRequest = includeResetDetails ? ReadResetCredits(auth, resetTimeout.Token) : null;
         var (status, body) = await GetAsync(Usage, auth);
+        if (IsRevocation(status, body))
+            throw new AuthCheckException(L.T("OpenAI отозвал сессию. Войдите заново."), signInRequired: true);
         if (status == HttpStatusCode.Unauthorized)
-        {
-            var code = body.Field("error").Str("code") ?? body.Str("code");
-            if (string.Equals(code, "token_revoked", StringComparison.OrdinalIgnoreCase))
-                throw new AuthCheckException(L.T("OpenAI отозвал сессию. Войдите заново."), signInRequired: true);
             throw new AuthCheckException(L.T("Сервер отклонил токен доступа."), accessRejected: true);
-        }
         if (status != HttpStatusCode.OK || body is not JsonObject) throw StatusError(status);
 
         var current = ParseQuota(body, DateTimeOffset.UtcNow);
@@ -165,5 +172,7 @@ internal static class CodexService
 
     private static AuthCheckException StatusError(HttpStatusCode status) =>
         new(status == HttpStatusCode.OK ? L.T("Сервер вернул неожиданный ответ.")
-            : L.F("Данные Codex недоступны (HTTP {0}).", (int)status));
+            : L.F("Данные Codex недоступны (HTTP {0}).", (int)status),
+            temporary: status is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable
+                or HttpStatusCode.GatewayTimeout or HttpStatusCode.RequestTimeout);
 }

@@ -491,6 +491,15 @@ internal static class CodexDesktopRestart
     internal static Task<bool> OpenDesktop() =>
         EnsureDesktopOpen(OpenDesktopOnce, () => RequestAutomaticQuit(DateTimeOffset.UtcNow));
 
+    // A cold start must never retry by terminating an unrelated or slow-starting app.
+    internal static async Task<bool> StartClosedDesktop()
+    {
+        if (!InstalledCodex.HasDesktop()) return false;
+        try { return await OpenDesktopOnce(); }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or NotSupportedException
+            or IOException or UnauthorizedAccessException or COMException) { return false; }
+    }
+
     internal static async Task<bool> EnsureDesktopOpen(Func<Task<bool>> open, Func<Task<DesktopQuitResult>> close)
     {
         if (await open()) return true;

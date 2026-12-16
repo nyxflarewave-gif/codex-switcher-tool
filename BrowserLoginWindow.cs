@@ -46,7 +46,7 @@ public partial class MainWindow
 
     private async Task BeginBrowserLogin(bool copyFirst, bool useDeviceCode)
     {
-        if (preview || importing || busy || browserLogin is not null) return;
+        if ((preview && cliTest == null) || importing || busy || browserLogin is not null) return;
 
         Guid? started = null;
         using var session = new CancellationTokenSource();
@@ -64,20 +64,38 @@ public partial class MainWindow
             if (completedLogin is null)
             {
                 ImportStatus.Text = L.T("Подготавливаю вход…");
-                if (CodexRuntime.FindCli() is null && MessageBox.Show(this,
-                        L.T("Установить Codex CLI через WinGet и принять условия пакета и источника?"), "Switcher Tool",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                var runtime = await CheckRuntime(session.Token);
+                session.Token.ThrowIfCancellationRequested();
+                if (!runtime.Cli)
                 {
-                    ImportStatus.Text = L.T("Установка отменена.");
+                    if (runtime.Message is { } problem)
+                    {
+                        ImportStatus.Text = problem + " " + L.T("Настройки → Установка Codex & CLI");
+                        return;
+                    }
+                    if (preview || !CodexRuntime.HasInstaller)
+                    {
+                        ImportStatus.Text = CodexRuntime.MissingInstaller;
+                        return;
+                    }
+                    if (MessageBox.Show(this, L.T("Установить Codex CLI через WinGet и принять условия пакета и источника?"),
+                            "Switcher Tool", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    {
+                        ImportStatus.Text = L.T("Установка отменена.");
+                        return;
+                    }
+                    runtime = await CodexRuntime.EnsureCli(status => ImportStatus.Text = status, session.Token,
+                        () => CheckRuntime(session.Token), () => Task.Run(() => CodexRuntime.Install(false)));
+                    session.Token.ThrowIfCancellationRequested();
+                }
+                if (runtime.Executable is not { } executable)
+                {
+                    ImportStatus.Text = runtime.Message ?? L.T("Настройки → Установка Codex & CLI");
                     return;
                 }
-                if (!await CodexRuntime.EnsureCli(
-                    status => ImportStatus.Text = status, session.Token))
-                    throw new IOException(L.T("Настройки → Установка Codex & CLI"));
-                session.Token.ThrowIfCancellationRequested();
                 ImportStatus.Text = useDeviceCode ? L.T("Запрашиваю код…") : L.T("Готовлю ссылку…");
                 var attempt = Guid.NewGuid();
-                started = attempt;
+                if (cliTest == null) started = attempt;
                 var prompts = new Progress<SignInPrompt>(prompt =>
                 {
                     if (browserLogin != session || session.IsCancellationRequested) return;
@@ -94,7 +112,12 @@ public partial class MainWindow
                 });
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(session.Token);
                 deadline.CancelAfter(TimeSpan.FromMinutes(10));
-                try { await BrowserSignIn.Run(attempt, useDeviceCode, prompts, deadline.Token); }
+                try
+                {
+                    var folder = cliTest?.Directory ?? Path.GetDirectoryName(BrowserSignIn.ResultFile(attempt))!;
+                    await BrowserSignIn.RunInDirectory(folder, useDeviceCode, prompts, deadline.Token, executable: executable);
+                    if (cliTest != null) return;
+                }
                 catch (OperationCanceledException) when (!session.IsCancellationRequested)
                 { throw new InvalidDataException(L.T("Ссылка истекла. Запросите новую.")); }
                 session.Token.ThrowIfCancellationRequested();
@@ -193,7 +216,8 @@ public partial class MainWindow
     {
         try
         {
-            Clipboard.SetText(link);
+            if (cliTest != null) cliTest.OnCopy(link);
+            else Clipboard.SetText(link);
             ShowCopiedLinkStatus();
         }
         catch (System.Runtime.InteropServices.ExternalException)
@@ -217,7 +241,7 @@ public partial class MainWindow
         }
         catch (Exception error) when (IsBrowserLoginError(error))
         { Status(L.T("Вход не подтверждён"), details: DescribeBrowserLoginError(error)); }
-        finally { importing = false; }
+        finally { importing = false; UpdateControls(); }
     }
 
     private Task ApplyBrowserLogin(Guid attempt, Profile? target, CancellationToken cancellation) =>
@@ -252,13 +276,18 @@ public partial class MainWindow
     private static bool IsBrowserLoginError(Exception error) =>
         error is AuthCheckException or HttpRequestException or TaskCanceledException
             or IOException or UnauthorizedAccessException or InvalidDataException or CryptographicException
-            or JsonException or FormatException or ArgumentException or System.ComponentModel.Win32Exception;
+            or JsonException or FormatException or ArgumentException or System.ComponentModel.Win32Exception
+            or InvalidOperationException or NotSupportedException or TimeoutException;
 
     private static string DescribeBrowserLoginError(Exception error) => error switch
     {
         AuthCheckException or InvalidDataException => error.Message,
-        FileNotFoundException when error.Message.StartsWith("Codex CLI", StringComparison.Ordinal) => error.Message,
+        System.ComponentModel.Win32Exception native => CodexRuntime.StartError(native),
+        UnauthorizedAccessException => L.T("Нет доступа к папке входа. Проверьте права на запись."),
         HttpRequestException or TaskCanceledException => L.T("Вход не подтверждён. Повторите сохранение."),
-        _ => L.T("Закройте другие окна входа и повторите.")
+        TimeoutException => L.T("CLI не ответил. Повторите проверку."),
+        JsonException or FormatException => L.T("Обновите Codex CLI и повторите проверку."),
+        IOException => L.T("Не удалось завершить вход. Проверьте CLI и доступ к папке входа."),
+        _ => L.T("Проверьте Codex CLI в настройках и повторите вход.")
     };
 }

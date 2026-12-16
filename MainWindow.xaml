@@ -506,7 +506,10 @@
                                 <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
                             </Style></TextBlock.Style>
                         </TextBlock>
-                        <Button Content="{local:Tr Key='Официальная инструкция ↗'}" Style="{StaticResource QuietAction}" Click="OpenRuntimeGuide" HorizontalAlignment="Left" Margin="-8,8,0,0" />
+                        <DockPanel Margin="-8,8,0,0">
+                            <Button x:Name="RuntimeRefreshButton" DockPanel.Dock="Right" Content="{local:Tr Key='Проверить снова'}" Style="{StaticResource ButtonBase}" Click="RetrySetup"/>
+                            <Button Content="{local:Tr Key='Официальная инструкция ↗'}" Style="{StaticResource QuietAction}" Click="OpenRuntimeGuide" HorizontalAlignment="Left"/>
+                        </DockPanel>
                     </StackPanel>
                 </Border>
             </Border>

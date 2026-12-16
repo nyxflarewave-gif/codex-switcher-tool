@@ -9,7 +9,16 @@ internal static class InstalledCodex
     private const string PackageFamily = "OpenAI.Codex_2p2nqsd0c76g0";
     private const int InsufficientBuffer = 122;
 
-    internal static string? FindCommand()
+    internal static string? FindCommand() => FindComponent(true);
+
+    internal static bool HasDesktop()
+    {
+        try { return FindComponent(false) != null; }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException
+            or IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
+    private static string? FindComponent(bool cli)
     {
         int count = 0, chars = 0;
         if (GetPackagesByPackageFamily(PackageFamily, ref count, null, ref chars, IntPtr.Zero) != InsufficientBuffer)
@@ -29,8 +38,17 @@ internal static class InstalledCodex
                     continue;
                 var root = new StringBuilder(length);
                 if (GetPackagePathByFullName(name, ref length, root) != 0) continue;
-                var exe = Path.Combine(root.ToString(), "app", "resources", "codex.exe");
-                if (File.Exists(exe)) return exe;
+                var app = Path.Combine(root.ToString(), "app");
+                if (cli)
+                {
+                    var exe = Path.Combine(app, "resources", "codex.exe");
+                    if (File.Exists(exe)) return exe;
+                }
+                else
+                {
+                    foreach (var desktopName in new[] { "ChatGPT.exe", "Codex.exe" })
+                        if (File.Exists(Path.Combine(app, desktopName))) return Path.Combine(app, desktopName);
+                }
             }
         }
         finally { Marshal.FreeHGlobal(buffer); }

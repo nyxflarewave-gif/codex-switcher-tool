@@ -119,12 +119,19 @@ public partial class MainWindow
         Verify(view.waiting.Count == 1, "pending before selection");
         Click(view.cards[other].Button);
         Verify(view.selected == other && view.ActivateButton.IsEnabled && store.AppliedIdentity() == owner.Identity, "card selection only previews");
+        view.busy = true;
+        view.UpdateControls();
+        Verify(!view.ActivateButton.IsEnabled, "busy check prevents a second selection");
+        view.busy = false;
+        view.UpdateControls();
+        Verify(view.ActivateButton.IsEnabled, "selection restored without another click when background work ends");
         int closes = 0, opens = 0;
+        bool stopped = false;
         var exit = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<CodexRestartResult> Restart(Action save, Action opening) => CodexDesktopRestart.Switch(save, opening,
-            () => { closes++; return exit.Task; }, () => { opens++; return Task.FromResult(true); });
-        var select = view.SelectCurrent(Restart, () => true);
-        await view.SelectCurrent(Restart, () => true);
+            async () => { closes++; return stopped = await exit.Task; }, () => { opens++; stopped = false; return Task.FromResult(true); });
+        var select = view.SelectCurrent(Restart, () => stopped);
+        await view.SelectCurrent(Restart, () => stopped);
         Verify(closes == 1 && opens == 0 && !view.ActivateButton.IsEnabled, "ignore a double click during shutdown");
         exit.SetResult(true);
         await select;
@@ -133,7 +140,7 @@ public partial class MainWindow
             "single restart, requested account, cancelled pending reminder");
         Click(view.cards[original].Button);
         exit = new TaskCompletionSource<bool>(); exit.SetResult(false);
-        await view.SelectCurrent(Restart, () => true);
+        await view.SelectCurrent(Restart, () => stopped);
         Verify(closes == 2 && opens == 1 && store.AppliedIdentity() == ProfileStore.IdentityOf(other) &&
             view.ActivateButton.IsEnabled && !view.busy, "failed close keeps prior account and enables retry");
         view.AutoRestartBox.IsChecked = false;
@@ -141,7 +148,94 @@ public partial class MainWindow
         Verify(closes == 2 && opens == 1 && store.AppliedIdentity() == owner.Identity, "manual selection without restart");
         view.AutoResumeBox.IsChecked = false;
         Verify(view.waiting.Count == 0 && !store.AutoResume, "disable resume clears pending work");
+        view.AutoRestartBox.IsChecked = true;
+        Click(view.cards[other].Button);
+        stopped = true;
+        if (!InstalledCodex.HasDesktop())
+        {
+            Verify(CodexDesktopRestart.IsDesktopStopped(), "no desktop running without Desktop installed");
+            await view.SelectCurrent(Restart, CodexDesktopRestart.IsDesktopStopped);
+            Verify(closes == 2 && store.AppliedIdentity() == ProfileStore.IdentityOf(other) && !view.busy
+                && view.StatusLabel.Text == L.T("Профиль выбран. Откройте Codex"), "manual selection without Desktop installed");
+            Click(view.cards[original].Button);
+            await view.SelectCurrent(Restart, CodexDesktopRestart.IsDesktopStopped);
+            Verify(closes == 2 && store.AppliedIdentity() == owner.Identity, "restore first profile without Desktop installed");
+            Click(view.cards[other].Button);
+        }
+        int starts = 0;
+        var startup = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> StartOnce() { starts++; return startup.Task; }
+        var cold = view.SelectCurrent(Restart, () => stopped, StartOnce);
+        await view.SelectCurrent(Restart, () => stopped, StartOnce);
+        Verify(closes == 2 && starts == 1 && store.AppliedIdentity() == ProfileStore.IdentityOf(other)
+            && view.busy && !view.ActivateButton.IsEnabled, "closed desktop saves selection before a single launch, with no close");
+        startup.SetResult(true);
+        await cold;
+        Click(view.cards[original].Button);
+        int probes = 0;
+        await view.SelectCurrent(Restart, () => ++probes == 1, StartOnce);
+        Verify(starts == 1 && store.AppliedIdentity() == ProfileStore.IdentityOf(other) && !view.busy
+            && view.ActivateButton.IsEnabled, "external start during selection prevents overwrite");
+        await view.SelectCurrent(Restart, () => true, () => Task.FromResult(false));
+        Verify(store.AppliedIdentity() == owner.Identity && !view.busy && view.StatusLabel.Text == L.T("Профиль выбран. Откройте Codex"),
+            "selection persists when Desktop is unavailable");
+        var revokedDb = CreateChatFixture(Path.Combine(path, "revocation"), stop);
+        await view.VerifyRevocation(revokedDb, original, other, stop, root, capture);
         view.Close();
+        int retryReads = 0;
+        var retry = new MainWindow(store, preview: true, readUsage: _ =>
+        {
+            retryReads++;
+            if (retryReads == 1) throw new System.Net.Http.HttpRequestException();
+            if (retryReads == 2) return Task.FromResult(sample);
+            throw new AuthCheckException("rate limited");
+        });
+        Verify(await retry.VerifyManualChoice(other) && retryReads == 2 && !other.SignInRequired,
+            "retry a disconnected manual quota read once");
+        Verify(!await retry.VerifyManualChoice(other) && retryReads == 3 && !other.SignInRequired,
+            "no retry for rate-limited retryReads");
+        Verify(!await retry.VerifyManualChoice(original) && retryReads == 3, "never retry revoked session");
+        retry.Close();
+    }
+
+    private async Task VerifyRevocation(string db, Profile original, Profile other, ResumeRequest stop, string root,
+        Action<FrameworkElement,string,double> capture)
+    {
+        var error = """{"codexErrorInfo":"unauthorized","message":"Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again."}""";
+        var since = stop.ArmedAt.AddMinutes(-1);
+        var now = stop.ArmedAt.AddSeconds(1);
+        var history = Path.Combine(db, "thread_history_1.sqlite");
+        FixtureSql(history, $"ALTER TABLE thread_turns ADD COLUMN started_at INTEGER; UPDATE thread_turns SET started_at={stop.ArmedAt.AddSeconds(-10).ToUnixTimeSeconds()};");
+        bool Seen(DateTimeOffset from, bool owned = true) => DesktopSessionStatus.HasRevocation(db, from, now,
+            (_, id) => owned && id == stop.Thread);
+        Verify(!Seen(since) && !DesktopSessionStatus.IsRevoked("bad input")
+            && !DesktopSessionStatus.IsRevoked("""{"codexErrorInfo":"unauthorized","message":"temporary"}"""),
+            "quota, malformed data and generic errors are not revocation");
+        FixtureSql(history, $"UPDATE thread_turns SET error_json='{error}'");
+        Verify(Seen(since) && !Seen(since, false) && !Seen(stop.ArmedAt), "only new Desktop errors for the current sign-in count");
+        FixtureSql(history, $"INSERT INTO thread_turns(thread_id,rollout_ordinal,status) VALUES('{stop.Thread}',2,'completed')");
+        Verify(!Seen(since), "newer turn supersedes a stale revocation");
+        var body = JsonNode.Parse("""{"error":{"code":"refresh_token_revoked"}}""");
+        Verify(CodexService.IsRevocation(System.Net.HttpStatusCode.Unauthorized, body)
+            && !CodexService.IsRevocation(System.Net.HttpStatusCode.ServiceUnavailable, body)
+            && !CodexService.IsRevocation(System.Net.HttpStatusCode.Forbidden, null), "distinguish server errors from revocation");
+        var stamp = File.GetLastWriteTimeUtc(store.ActivePath);
+        Verify(!MarkDesktopRevoked(other, other.ProtectedAuth, stamp)
+            && !MarkDesktopRevoked(original, original.ProtectedAuth, stamp.AddSeconds(-5))
+            && !MarkDesktopRevoked(original, [], stamp), "a late failure cannot invalidate a different sign-in");
+        Verify(MarkDesktopRevoked(original, original.ProtectedAuth, stamp)
+            && original.Usage == null && original.CheckedAuth == null && original.SignInRequired && !other.SignInRequired,
+            "revocation clears only the affected card");
+        Verify(!await CheckProfile(original) && Equals(ActivateButton.Content, L.T("Войти заново"))
+            && ActivateButton.IsEnabled, "recheck cannot revive revoked auth");
+        UpdateLayout();
+        capture(this, Path.Combine(root, "revoked.png"), 120);
+        RejectSwitch(() => store.Activate(original));
+        RejectSwitch(() => store.ValidateImport(ProfileStore.Open(original)!, original));
+        var saved = new ProfileStore(store.DirectoryPath, store.ActivePath);
+        saved.LoadForStartup();
+        Verify(saved.Profiles.Single(p => p.Id == original.Id).SessionFailure == SessionFailure.Revoked,
+            "same local sign-in stays revoked after restart");
     }
 
     private static string CreateChatFixture(string root, ResumeRequest stop)

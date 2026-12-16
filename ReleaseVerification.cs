@@ -58,30 +58,32 @@ public partial class App
             bool exists = false;
             var ready = new TaskCompletionSource<bool>();
             Task<bool> Install() { installs++; return ready.Task; }
-            string? Find() => exists ? "fixture-codex.exe" : null;
+            Task<CodexRuntime.Status> Find() => Task.FromResult(new CodexRuntime.Status(false, exists, "", exists ? "fixture-codex.exe" : null));
+            Task<CodexRuntime.Status> Missing() => Task.FromResult(new CodexRuntime.Status(false, false, ""));
             var one = CodexRuntime.EnsureCli(_ => { }, CancellationToken.None, Find, Install);
             var two = CodexRuntime.EnsureCli(_ => { }, CancellationToken.None, Find, Install);
             exists = true; ready.SetResult(true);
-            Require(await one && await two && installs == 1, "Concurrent login must install CLI only once");
-            Require(await CodexRuntime.EnsureCli(_ => { }, CancellationToken.None, Find, Install) && installs == 1,
+            Require((await one).Cli && (await two).Cli && installs == 1, "Concurrent login must install CLI only once");
+            Require((await CodexRuntime.EnsureCli(_ => { }, CancellationToken.None, Find, Install)).Cli && installs == 1,
                 "Installed CLI must skip installation");
-            Require(!await CodexRuntime.EnsureCli(_ => { }, CancellationToken.None, () => null, () => Task.FromResult(false)),
+            Require(!(await CodexRuntime.EnsureCli(_ => { }, CancellationToken.None, Missing, () => Task.FromResult(false))).Cli,
                 "Failed setup must not enter the login flow");
             using var cancel = new CancellationTokenSource();
             var installerFinished = false;
             try
             {
-                await CodexRuntime.EnsureCli(_ => { }, cancel.Token, () => null, () =>
+                await CodexRuntime.EnsureCli(_ => { }, cancel.Token, Missing, () =>
                 { installerFinished = true; cancel.Cancel(); return Task.FromResult(true); });
                 throw new InvalidDataException("Cancelled login resumed unexpectedly");
             }
             catch (OperationCanceledException) { }
             Require(installerFinished, "Started installer must finish independently of cancelled login");
+            await SwitcherTool.MainWindow.VerifySetupErrors(folder, (view, path) => SaveImage(view, path, 120));
             VerifyRestoredCards(folder);
             SwitcherTool.MainWindow.VerifyReleaseUi(folder, SampleAuth(901, DateTimeOffset.UtcNow.AddDays(3)), (view, path) => SaveImage(view, path, 120));
             File.WriteAllText(Path.Combine(folder, "release-result.json"), JsonSerializer.Serialize(new
             { Pass = true, Version = typeof(App).Assembly.GetName().Version?.ToString(3), FirstRunDetection = true, AllDefaultsEnabled = true, LanguageSwitch = true, LanguagePersistence = true, EnglishVisibleLabels = true,
-                CliSingleInstall = true, ExistingCliPreserved = true, CancelAndFailure = true, RestoredCardTest = true,
+                CliSingleInstall = true, BrokenCliFallback = true, SetupRetry = true, ExistingCliPreserved = true, CancelAndFailure = true, RestoredCardTest = true,
                 RealCleanPcInstallTested = false }));
         }
         finally { L.Use(old); }
@@ -222,7 +224,7 @@ public partial class MainWindow
             saved.Problem = null;
             view.RuntimeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             view.UpdateLayout();
-            Verify(view.RuntimeTitle.Text == "Codex & CLI setup" && view.CliStatus.Text == "Browser sign-in", "EN setup labels");
+            Verify(view.RuntimeTitle.Text == "Codex & CLI setup" && view.CliStatus.Text == "Not found" && view.RuntimeRefreshButton.Content?.ToString() == "Check again", "EN setup labels");
             capture(view, Path.Combine(folder, "setup-en.png"));
             view.UpdateSetup(new CodexRuntime.Status(true, true, "codex-cli 1.0"));
             view.UpdateLayout();

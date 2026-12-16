@@ -48,7 +48,7 @@ public partial class MainWindow
     private void HideToTray()
     {
         SettingsOpen = false;
-        if (!setupRunning) RuntimeOverlay.Visibility = Visibility.Collapsed;
+        if (!setupRunning && RuntimeOverlay.Visibility == Visibility.Visible) HideRuntimeSetup();
         DismissNotes();
         StopWheelScroll();
         Hide();
