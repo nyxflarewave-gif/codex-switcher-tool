@@ -1,11 +1,76 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Globalization;
+using System.Diagnostics;
 
 namespace SwitcherTool;
 
 internal static class DesktopSessionStatus
 {
+    // The local Desktop banner can appear even though the quota endpoint still answers.
+    // Use only event names from the running packaged app. Never store log lines or
+    // treat a renderer warning as proof that a saved credential was revoked.
+    internal static bool? BannerEvent(string line, DateTimeOffset since, DateTimeOffset now)
+    {
+        if (line.Length < 64 || line.Length > 4096 ||
+            !DateTimeOffset.TryParseExact(line.AsSpan(0, 24), "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ||
+            time <= since || time > now) return null;
+        var evt = line.AsSpan(24);
+        if (evt.StartsWith(" warning [electron-message-handler] desktop_account_auth.unavailable ") &&
+            line.Contains(" connectionRole=desktop_account ") && line.Contains(" authMethod=chatgpt ")) return true;
+        if (evt.StartsWith(" info [electron-message-handler] [chatgpt-account-lookup] completed ") &&
+            line.Contains(" authenticatedAccountPresent=true ") && line.Contains(" result=succeeded ")) return false;
+        return null;
+    }
+
+    internal static bool? DesktopWarning(DateTimeOffset since, DateTimeOffset now)
+    {
+        if (!string.Equals(CodexLocation.Home, Path.Combine(App.UserFolder, ".codex"), StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(CodexContinuation.Home, CodexLocation.Home, StringComparison.OrdinalIgnoreCase)) return null;
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Packages", "OpenAI.Codex_2p2nqsd0c76g0", "LocalCache", "Local", "Codex", "Logs");
+        using var current = Process.GetCurrentProcess();
+        foreach (var name in new[] { "ChatGPT", "Codex" })
+        {
+            var apps = Process.GetProcessesByName(name);
+            try
+            {
+                foreach (var app in apps)
+                {
+                    if (app.SessionId != current.SessionId || app.MainWindowHandle == IntPtr.Zero ||
+                        !CodexDesktopRestart.IsDesktopExecutable(app.MainModule?.FileName)) continue;
+                    var started = new DateTimeOffset(app.StartTime.ToUniversalTime());
+                    var after = started > since ? started : since;
+                    foreach (var day in new[] { now.UtcDateTime.Date, now.UtcDateTime.Date.AddDays(-1) })
+                    {
+                        var dir = Path.Combine(folder, day.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture));
+                        if (!Directory.Exists(dir)) continue;
+                        var files = new DirectoryInfo(dir).GetFiles($"codex-desktop-*-{app.Id}-t0-*.log")
+                            .Where(f => f.LastWriteTimeUtc >= after.UtcDateTime && !f.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                            .OrderByDescending(f => f.LastWriteTimeUtc).Take(2);
+                        foreach (var file in files)
+                        {
+                            using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            stream.Position = Math.Max(0, stream.Length - 128 * 1024);
+                            using var reader = new StreamReader(stream);
+                            bool? result = null;
+                            while (reader.ReadLine() is { } line)
+                                result = BannerEvent(line, after, now) ?? result;
+                            if (result != null) return result;
+                        }
+                    }
+                    return null;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.ComponentModel.Win32Exception or NotSupportedException or ArgumentException) { return null; }
+            finally { foreach (var app in apps) app.Dispose(); }
+        }
+        return false;
+    }
+
     internal static bool IsRevoked(string? json)
     {
         if (string.IsNullOrEmpty(json)) return false;
@@ -63,24 +128,48 @@ public partial class MainWindow
         {
             if (!File.Exists(store.ActivePath)) return;
             var since = File.GetLastWriteTimeUtc(store.ActivePath);
-            if (!await Task.Run(() => DesktopSessionStatus.HasRevocation(CodexContinuation.Home, since, now,
-                CodexThreadOwnership.DesktopOwns))) return;
-            if (CanCheckProfiles()) MarkDesktopRevoked(profile, revision, since);
+            var (revoked, warning) = await Task.Run(() =>
+            {
+                try
+                {
+                    if (DesktopSessionStatus.HasRevocation(CodexContinuation.Home, since, now, CodexThreadOwnership.DesktopOwns))
+                        return (true, (bool?)null);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+                return (false, DesktopSessionStatus.DesktopWarning(since, now));
+            });
+            if (!CanCheckProfiles()) return;
+            if (revoked) MarkDesktopRevoked(profile, revision, since);
+            else if (warning.HasValue && SameSession(profile, revision, since))
+                SetDesktopWarning(profile, warning.Value);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         { /* Local history may be unavailable. The regular server check remains independent. */ }
     }
 
+    private bool SameSession(Profile profile, byte[]? revision, DateTime since) =>
+        revision != null && ReferenceEquals(profile.ProtectedAuth, revision)
+        && store.Profiles.Contains(profile) && ProfileStore.IdentityOf(profile) is { } identity
+        && identity == store.AppliedIdentity() && File.GetLastWriteTimeUtc(store.ActivePath) == since;
+
+    private void SetDesktopWarning(Profile profile, bool unavailable)
+    {
+        if (profile.DesktopUnavailable == unavailable || profile.SignInRequired) return;
+        profile.DesktopUnavailable = unavailable;
+        UpdateCheckedCard(profile, store.AppliedIdentity());
+        if (unavailable) Status(L.T("Вход в Codex недоступен"));
+        else SetIdleStatus();
+    }
+
     private bool MarkDesktopRevoked(Profile profile, byte[]? revision, DateTime since)
     {
-        if (revision == null || !ReferenceEquals(profile.ProtectedAuth, revision)
-            || !store.Profiles.Contains(profile) || ProfileStore.IdentityOf(profile) is not { } identity
-            || identity != store.AppliedIdentity() || File.GetLastWriteTimeUtc(store.ActivePath) != since) return false;
+        if (!SameSession(profile, revision, since)) return false;
+        profile.DesktopUnavailable = false;
         SetSessionFailure(profile, SessionFailure.Revoked);
         profile.Problem = L.T("Сеанс завершён. Войдите заново через браузер.");
         journal?.QuotaFailed(profile, UsageJournal.Failure.NeedsSignIn);
         ResetAutoSwitch();
-        UpdateCheckedCard(profile, identity);
+        UpdateCheckedCard(profile, store.AppliedIdentity());
         Status(L.F("Профиль №{0} · войдите заново", store.Position(profile)));
         return true;
     }

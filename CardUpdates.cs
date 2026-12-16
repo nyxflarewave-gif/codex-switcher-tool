@@ -126,9 +126,9 @@ public partial class MainWindow
         fields.Pin.Content = profile.Pinned ? "on" : "off";
         var pinHint = profile.Pinned ? L.T("Открепить") : L.T("Закрепить");
         System.Windows.Automation.AutomationProperties.SetName(fields.Pin, pinHint + " · " + number);
-        fields.Number.Foreground = Color(isActive && usage is not null && profile.Problem is null ? CardAccent : figure);
+        fields.Number.Foreground = Color(isActive && !profile.DesktopUnavailable && usage is not null && profile.Problem is null ? CardAccent : figure);
         fields.Plan.Text = CardStatus(profile, info, invalid);
-        fields.Plan.Foreground = Color(invalid ? (profile.ProtectedCardLabel is null ? "#D48C87" : "#B9C1BA") : free ? figure
+        fields.Plan.Foreground = Color(profile.DesktopUnavailable ? "#EBC276" : invalid ? (profile.ProtectedCardLabel is null ? "#D48C87" : "#B9C1BA") : free ? figure
             : usage is not null && profile.Problem is null ? CardAccent : muted);
         var figureBrush = Color(figure);
         fields.Short.Foreground = fields.Week.Foreground = fields.Resets.Foreground = figureBrush;
@@ -138,7 +138,7 @@ public partial class MainWindow
         fields.Captions[1].Text = L.T("Неделя");
         fields.Captions[2].Text = L.T("Сбросы");
         fields.Indicator.Visibility = invalid && profile.ProtectedCardLabel is null ? Visibility.Visible : Visibility.Collapsed;
-        var until = invalid || usage is null || profile.Problem is not null ? null : SubscriptionDate(profile, info);
+        var until = invalid || profile.DesktopUnavailable || usage is null || profile.Problem is not null ? null : SubscriptionDate(profile, info);
         fields.SubscriptionUntil = until;
         UpdateSubscriptionBadge(fields, DateTimeOffset.UtcNow);
         AnimateNumber(fields.Short, usage?.Short is { } shortLimit ? 100 - shortLimit.Used : null, true);

@@ -17,6 +17,7 @@ public partial class MainWindow
     private DispatcherTimer? copyFeedbackTimer;
     private Button? copyFeedbackButton;
     private bool notesCopyRunning;
+    private bool loginDetailsOpen;
 
     public static readonly DependencyProperty NotesCopyConfirmedProperty = DependencyProperty.RegisterAttached(
         "NotesCopyConfirmed", typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
@@ -27,6 +28,24 @@ public partial class MainWindow
     private void OpenProfileNotes(object sender, RoutedEventArgs e)
     {
         if (selected is { } profile && !busy && !importing) ShowNotes(profile);
+    }
+
+    private void OpenLoginDetails(object sender, RoutedEventArgs e)
+    {
+        if (ImportOverlay.Visibility != Visibility.Visible || !ImportOverlay.IsEnabled || busy || importing ||
+            replacement is not { ProtectedCardLabel: null } profile || !store.Profiles.Contains(profile)) return;
+        ShowNotes(profile, fromLogin: true);
+    }
+
+    private void ConfigureNotes(bool fromLogin)
+    {
+        loginDetailsOpen = fromLogin;
+        PasteNotesButton.Visibility = SaveNotesButton.Visibility = CancelNotesButton.Visibility =
+            fromLogin ? Visibility.Collapsed : Visibility.Visible;
+        ReturnToLoginButton.Visibility = fromLogin ? Visibility.Visible : Visibility.Collapsed;
+        NotesLogin.IsReadOnly = NotesMail.IsReadOnly = fromLogin;
+        foreach (var box in new[] { NotesPassword, NotesMailPassword, NotesTwoFactor })
+            box.Focusable = box.IsHitTestVisible = !fromLogin;
     }
 
     internal void ShowNotesPreview()
@@ -40,24 +59,34 @@ public partial class MainWindow
         ShowCopyFeedback(NotesCodeButton, L.T("Код скопирован"));
     }
 
-    private void ShowNotes(Profile profile)
+    private void ShowNotes(Profile profile, bool fromLogin = false)
     {
         try
         {
             var notes = ProfileStore.OpenNotes(profile);
             notes.Validate();
+            ConfigureNotes(fromLogin);
+            NotesCodeButton.Content = L.T("Получить код");
             notesProfile = profile;
+            var email = ProfileStore.TryInfo(profile)?.Email ?? "";
+            if (fromLogin && string.IsNullOrWhiteSpace(notes.Login)) notes = notes with { Login = email };
             WriteNotesFields(notes);
-            NotesTitle.Text = L.F("Заметки профиля №{0}", store.Position(profile));
-            NotesIdentity.Text = ProfileStore.TryInfo(profile)?.Email ?? "";
-            NotesStatus.Text = "";
+            NotesTitle.Text = L.F(fromLogin ? "Данные аккаунта №{0}" : "Заметки профиля №{0}", store.Position(profile));
+            NotesIdentity.Text = email;
+            NotesStatus.Text = fromLogin && profile.ProtectedNotes == null ? L.T("Нет сохранённых данных для входа.") : "";
+            if (fromLogin) ImportOverlay.Visibility = Visibility.Hidden;
             NotesOverlay.Visibility = Visibility.Visible;
             MainArea.IsEnabled = false;
-            if (!preview) NotesLogin.Focus();
+            if (!preview)
+            {
+                if (fromLogin) ReturnToLoginButton.Focus();
+                else NotesLogin.Focus();
+            }
         }
         catch (Exception error) when (error is CryptographicException or JsonException or InvalidDataException)
         {
-            Status(L.T("Заметки не удалось открыть"));
+            if (fromLogin) ImportStatus.Text = L.T("Заметки не удалось открыть");
+            else Status(L.T("Заметки не удалось открыть"));
         }
     }
 
@@ -75,6 +104,7 @@ public partial class MainWindow
 
     private void PasteProfileNotes(object sender, RoutedEventArgs e)
     {
+        if (loginDetailsOpen) return;
         try { ParseNotesIntoFields(Clipboard.GetText()); }
         catch (ExternalException) { NotesStatus.Text = L.T("Буфер занят."); }
     }
@@ -93,7 +123,7 @@ public partial class MainWindow
 
     private void SaveProfileNotes(object sender, RoutedEventArgs e)
     {
-        if (notesProfile is not { } profile) return;
+        if (loginDetailsOpen || notesProfile is not { } profile) return;
         try
         {
             store.SaveNotes(profile, ReadNotesFields());
@@ -117,7 +147,13 @@ public partial class MainWindow
         NotesIdentity.Text = "";
         NotesStatus.Text = "";
         NotesOverlay.Visibility = Visibility.Collapsed;
-        MainArea.IsEnabled = true;
+        if (loginDetailsOpen)
+        {
+            ConfigureNotes(false);
+            ImportOverlay.Visibility = Visibility.Visible;
+            if (!preview) LoginDetailsButton.Focus();
+        }
+        MainArea.IsEnabled = ImportOverlay.Visibility != Visibility.Visible;
     }
 
     private void NotesKeyChanged(object sender, RoutedEventArgs e) => HideNotesCode();

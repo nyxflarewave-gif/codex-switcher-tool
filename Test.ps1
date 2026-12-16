@@ -2,7 +2,8 @@ param(
     [string]$Executable = (Join-Path $PSScriptRoot 'dist\SwitcherTool.exe'),
     [string]$Output = (Join-Path $PSScriptRoot 'test-output'),
     [switch]$WithCli,
-    [switch]$CheckPortableCli
+    [switch]$CheckPortableCli,
+    [switch]$EmptyInstallOnly
 )
 $ErrorActionPreference = 'Stop'
 $exe = (Get-Item -LiteralPath $Executable).FullName
@@ -11,6 +12,7 @@ $root = Join-Path ([IO.Path]::GetFullPath($Output)) ([Guid]::NewGuid().ToString(
 [IO.File]::WriteAllText((Join-Path $root 'empty.json'), '[]')
 $checks = @('smoke','verify-release','verify-display','verify-notes-layout','ui-smoke')
 if ($WithCli -or $CheckPortableCli) { $checks += 'verify-cli' }
+if ($EmptyInstallOnly) { $checks = @('verify-empty') }
 foreach ($test in $checks) {
     $dir = Join-Path $root $test
     $arguments = '--' + $test + ' "' + $dir + '"'
@@ -29,7 +31,7 @@ foreach ($test in $checks) {
                 if (!$cli.PackageDiscovery -or $cli.Version -ne 'codex-cli 0.177.4' -or $cli.Desktop) {
                     throw 'CLI test did not use the isolated Windows package without Desktop'
                 }
-                Write-Output "Validated $($cli.Version) without Desktop. Links received: $($cli.Copies)"
+                Write-Output "Validated $($cli.Version) without Desktop. Prompts: $($cli.Prompts), copies: $($cli.Copies)"
             }
         } elseif ($value -notmatch '^PASS') { throw "$test failed its assertions" }
     }

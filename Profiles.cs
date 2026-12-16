@@ -41,6 +41,7 @@ internal sealed class Profile
 
     internal DateTimeOffset LastQuotaStop { get; set; }
     internal bool TemporaryReadFailure { get; set; }
+    internal bool DesktopUnavailable { get; set; }
     internal UsageInfo? UsageAtStop { get; set; }
     internal UsagePace Pace { get; } = new();
 
@@ -245,7 +246,11 @@ internal sealed class ProfileStore(string directory, string activePath)
     public static void SetAuth(Profile profile, JsonObject auth)
     {
         var bytes = Encoding.UTF8.GetBytes(auth.ToJsonString());
-        try { profile.ProtectedAuth = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser); }
+        try
+        {
+            profile.ProtectedAuth = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
+            profile.DesktopUnavailable = false;
+        }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 

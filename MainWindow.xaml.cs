@@ -161,6 +161,8 @@ public partial class MainWindow : Window
         var offset = CardScroll.HorizontalOffset;
         TrackResumeOwner();
         var active = lastApplied = store.AppliedIdentity();
+        foreach (var card in store.Profiles)
+            if (card.DesktopUnavailable && ProfileStore.IdentityOf(card) != active) card.DesktopUnavailable = false;
         var focused = CardRow.Children.OfType<Button>().FirstOrDefault(button => button.IsKeyboardFocusWithin)?.Tag;
         var ordered = store.DisplayProfiles();
         foreach (var removed in cards.Keys.Except(ordered).ToArray())
@@ -382,6 +384,7 @@ public partial class MainWindow : Window
     {
         if (profile.SessionFailure == SessionFailure.Revoked) return L.T("Нужен вход");
         if (invalid) return L.T("Нужен вход");
+        if (profile.DesktopUnavailable) return L.T("Сбой входа");
         if (profile.Usage is { } usage) return Plan(ReportedPlan(usage, info));
         if (profile.Problem is not null) return L.T("Ошибка");
         return info is { Full: true } ? L.T("Не проверен") : L.T("Только лимиты");
@@ -447,7 +450,7 @@ public partial class MainWindow : Window
         ActivateButton.Tag = null;
         if (selected is not { } profile) { ActivateButton.IsEnabled = false; return; }
         var info = ProfileStore.TryInfo(profile);
-        bool signIn = NeedsSignIn(profile, info);
+        bool signIn = NeedsSignIn(profile, info) || profile.DesktopUnavailable;
         bool applied = info != null && info.Identity == active;
         bool verified = applied && !signIn && profile.Usage != null && profile.Problem == null;
         if (verified && canOpenDesktop) ActivateButton.Tag = profile;
@@ -471,7 +474,7 @@ public partial class MainWindow : Window
         var needsSignIn = NeedsSignIn(profile, info);
         var usage = needsSignIn ? null : profile.Usage;
         bool isApplied = info != null && info.Identity == active;
-        bool isActive = isApplied && usage is not null && profile.Problem is null;
+        bool isActive = isApplied && !profile.DesktopUnavailable && usage is not null && profile.Problem is null;
         ProfileTitle.Text = L.F("Профиль №{0}", store.Position(profile)) + (isActive ? L.T(" — выбран") : "");
         var pending = profile.ProtectedCardLabel != null && info is null;
         CheckButton.Visibility = ReplaceButton.Visibility = NotesButton.Visibility =
@@ -501,6 +504,7 @@ public partial class MainWindow : Window
         var plan = ReportedPlan(usage, info);
         var title = !string.IsNullOrWhiteSpace(plan) ? Plan(plan) : L.T("не подтверждён");
         var authStatus = profile.SessionFailure == SessionFailure.Revoked ? L.T("сеанс завершён. Войдите заново.")
+            : profile.DesktopUnavailable ? L.T("недоступен в Codex. Проверьте подключение или войдите заново.")
             : L.Problem(profile.Problem) ?? (needsSignIn ? L.T("нужен повторный вход")
             : usage != null ? L.T("подтверждён") : L.T("ожидает проверки"));
         if (info?.SubscriptionUntil is { } until && title is not ("Free" or "Guest"))
@@ -586,6 +590,8 @@ public partial class MainWindow : Window
     {
         if (busy || resumeSending) return;
         replacement = profile;
+        BrowserLoginButton.Content = L.T("Войти через Codex");
+        LoginDetailsButton.Visibility = profile is { ProtectedCardLabel: null } ? Visibility.Visible : Visibility.Collapsed;
         TokenBox.Clear();
         ImportTitle.Text = profile is null ? L.T("Добавить аккаунт") : L.F("Обновить профиль №{0}", store.Position(profile));
         ImportStatus.Text = profile != null ? ProfileStore.PendingAddress(profile) ?? "" : "";
@@ -601,13 +607,17 @@ public partial class MainWindow : Window
 
     private void HideImport()
     {
+        if (loginDetailsOpen) DismissNotes();
         browserLogin?.Cancel();
+        browserLink = null;
+        copyRequested = false;
         HideDevicePrompt();
         if (completedLogin is { } pending) BrowserSignIn.Discard(pending);
         completedLogin = null;
         BrowserLoginButton.Content = L.T("Войти через Codex");
         TokenBox.Clear();
         ImportOverlay.Visibility = Visibility.Collapsed;
+        LoginDetailsButton.Visibility = Visibility.Collapsed;
         MainArea.IsEnabled = true;
         replacement = null;
     }
@@ -754,6 +764,7 @@ public partial class MainWindow : Window
         var identity = store.AppliedIdentity();
         var active = store.Profiles.FirstOrDefault(p => identity is not null && ProfileStore.IdentityOf(p) == identity);
         if (active is not null && NeedsSignIn(active, ProfileStore.TryInfo(active))) Status(L.T("Нужен повторный вход"));
+        else if (active?.DesktopUnavailable == true) Status(L.T("Вход в Codex недоступен"));
         else if (active?.Usage is not null && active.Problem is null) Status(L.F("Активный профиль №{0}", store.Position(active)), true);
         else if (active is not null) Status(L.T("Проверяю вход Codex…"));
         else if (store.Profiles.Count == 0) Status(L.T("Добавьте аккаунт"));
@@ -919,7 +930,7 @@ public partial class MainWindow : Window
         Func<Task<bool>>? startClosed = null)
     {
         if (selected is not { } profile || busy || importing || autoChecking || resumeSending || !MainArea.IsEnabled) return;
-        if (NeedsSignIn(profile, ProfileStore.TryInfo(profile)))
+        if (NeedsSignIn(profile, ProfileStore.TryInfo(profile)) || profile.DesktopUnavailable)
         {
             ShowImport(profile);
             return;
@@ -1090,7 +1101,9 @@ public partial class MainWindow : Window
                     if (profiles.Length > 1 && (!background || pendingAutoIdentity is null))
                         Status(L.F("Обновляю лимиты · {0}/{1}", completed, profiles.Length));
                 });
-            if (background && pendingAutoIdentity is not null) UpdateAutoCountdown();
+            if (active != null && store.Profiles.Any(p => p.DesktopUnavailable && ProfileStore.IdentityOf(p) == active))
+                Status(L.T("Вход в Codex недоступен"));
+            else if (background && pendingAutoIdentity is not null) UpdateAutoCountdown();
             else if (profiles.Length == 1 && confirmed == 0)
                 ShowProfileCheckError(profiles[0]);
             else
@@ -1206,6 +1219,7 @@ public partial class MainWindow : Window
     {
         if (failure != SessionFailure.None)
         {
+            profile.DesktopUnavailable = false;
             profile.Usage = null;
             profile.CheckedAuth = null;
         }

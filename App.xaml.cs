@@ -43,11 +43,19 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
+            if (e.Args is ["--verify-empty", var emptyFolder])
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                Directory.CreateDirectory(emptyFolder);
+                await SwitcherTool.MainWindow.VerifyEmptyInstall(emptyFolder);
+                Shutdown(0);
+                return;
+            }
             if (e.Args is ["--verify-cli", var cliFolder])
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 Directory.CreateDirectory(cliFolder);
-                await SwitcherTool.MainWindow.VerifyLiveCli(cliFolder);
+                await SwitcherTool.MainWindow.VerifyLiveCli(cliFolder, SampleAuth(1, DateTimeOffset.UtcNow.AddDays(1)));
                 Shutdown(0);
                 return;
             }
@@ -146,7 +154,7 @@ public partial class App : Application
         }
         catch (Exception failure)
         {
-            if (e.Args.Length >= 2 && (e.Args[0] is "--demo-frames" or "--smoke" or "--ui-smoke" or "--verify-release" or "--verify-cli" or "--verify-display" or "--verify-notes-layout"))
+            if (e.Args.Length >= 2 && (e.Args[0] is "--demo-frames" or "--smoke" or "--ui-smoke" or "--verify-release" or "--verify-cli" or "--verify-empty" or "--verify-display" or "--verify-notes-layout"))
                 File.WriteAllText(Path.Combine(e.Args[1], "failure.txt"), failure.GetType().Name + ": " + failure.Message);
             else if (e.Args.Length == 2 && e.Args[0].StartsWith("--preview", StringComparison.Ordinal))
                 File.WriteAllText(e.Args[1] + ".error.txt", failure.GetType().Name);

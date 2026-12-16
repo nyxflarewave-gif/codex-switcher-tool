@@ -52,8 +52,32 @@ public partial class App
             File.WriteAllText(authFile, SampleAuth(902, DateTimeOffset.UtcNow.AddDays(2)).ToJsonString());
             initial.LoadForStartup();
             Require(!initial.AutoImport && initial.Profiles.Count == 0, "opt-out survives restart");
+            var clean = new MainWindow(initial, preview: true) { ShowActivated = false };
+            try
+            {
+                clean.Show();
+                clean.UpdateLayout();
+                Require(clean.FirstSetupButton.IsVisible, "empty account list offers setup");
+                SaveImage(clean, Path.Combine(folder, "empty-start.png"), 120);
+            }
+            finally { clean.Close(); }
             Require(BrowserSignIn.DisplayEmail(System.Text.Json.Nodes.JsonNode.Parse("""{"account":{"type":"chatgpt","email":"a@example.test"}}""")) == "a@example.test"
                 && BrowserSignIn.DisplayEmail(System.Text.Json.Nodes.JsonNode.Parse("""{"account":{"type":"apiKey"}}""")) is null, "account metadata only");
+            var local = Path.Combine(folder, "local");
+            var programs = Path.Combine(folder, "Program Files");
+            var settingsPath = Directory.CreateDirectory(Path.Combine(local, "Packages",
+                "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "LocalState")).FullName;
+            var settingsFile = Path.Combine(settingsPath, "settings.json");
+            var alternate = Path.Combine(folder, "Другой диск", "WinGet");
+            var command = Path.Combine(Directory.CreateDirectory(Path.Combine(alternate, "OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe")).FullName,
+                "codex-x86_64-pc-windows-msvc.exe");
+            File.WriteAllText(command, "fixture");
+            File.WriteAllText(settingsFile, """{ /* WinGet */ "installBehavior":{"portablePackageUserRoot":""" +
+                JsonSerializer.Serialize(alternate) + ",},}");
+            Require(CodexRuntime.PortableCommands(CodexRuntime.PackageRoots(local, programs)).Where(File.Exists)
+                    .Single() == command, "portable package in a custom path without PATH");
+            File.WriteAllText(settingsFile, "{");
+            Require(CodexRuntime.PackageRoots(local, programs).Count() == 2, "malformed settings preserve default locations");
             int installs = 0;
             bool exists = false;
             var ready = new TaskCompletionSource<bool>();

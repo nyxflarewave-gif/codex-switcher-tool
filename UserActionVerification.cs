@@ -30,6 +30,33 @@ public partial class MainWindow
         Click(view.CloseImportButton);
         Click(view.ReplaceButton);
         Verify(view.ImportOverlay.IsVisible && view.replacement == original, "replace opens selected profile");
+        var savedNotes = new ProfileNotes("demo@example.test", "FixturePass", "mail@example.test", "FixtureMail",
+            "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+        store.SaveNotes(original, savedNotes);
+        foreach (var language in new[] { "en", "ru" })
+        {
+            store.SetLanguage(language);
+            view.ApplyLanguage();
+            view.ShowImport(original);
+            Verify(Equals(view.BrowserLoginButton.Content, L.T("Войти через Codex")), "sign-in label follows current language");
+            view.UpdateLayout();
+            capture(view, Path.Combine(root, "update-" + language + ".png"), 120);
+            Click(view.LoginDetailsButton);
+            Verify(Equals(view.NotesCodeButton.Content, L.T("Получить код")), "code label follows current language");
+            Verify(view.NotesOverlay.IsVisible && !view.ImportOverlay.IsVisible && !view.MainArea.IsEnabled
+                && view.ReadNotesFields() == savedNotes && view.NotesLogin.IsReadOnly && !view.NotesPassword.Focusable,
+                "read-only sign-in details");
+            view.UpdateLayout();
+            capture(view, Path.Combine(root, "details-" + language + ".png"), 120);
+            Click(view.ReturnToLoginButton);
+            Verify(view.ReadNotesFields().IsEmpty && view.ImportOverlay.IsVisible && !view.MainArea.IsEnabled,
+                "clear fields and keep sign-in open");
+        }
+        Click(view.LoginDetailsButton);
+        view.HideImport();
+        Verify(view.MainArea.IsEnabled && !view.NotesOverlay.IsVisible && view.ReadNotesFields().IsEmpty &&
+            ProfileStore.OpenNotes(original) == savedNotes, "completion while looking at details clears the overlay and keeps notes");
+        Click(view.ReplaceButton);
         Click(view.CloseImportButton);
         view.ShowDevicePreview();
         Verify(view.DevicePrompt.IsVisible && !view.SignInMethods.IsVisible, "device code prompt");
@@ -241,6 +268,24 @@ public partial class MainWindow
             && !CodexService.IsRevocation(System.Net.HttpStatusCode.ServiceUnavailable, body)
             && !CodexService.IsRevocation(System.Net.HttpStatusCode.Forbidden, null), "distinguish server errors from revocation");
         var stamp = File.GetLastWriteTimeUtc(store.ActivePath);
+        var banner = now.AddSeconds(-1).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture)
+            + " warning [electron-message-handler] desktop_account_auth.unavailable authMethod=chatgpt connectionRole=desktop_account reason=account_info_request_failed";
+        var restoredLookup = banner[..24] + " info [electron-message-handler] [chatgpt-account-lookup] completed authenticatedAccountPresent=true result=succeeded windowType=electron";
+        Verify(DesktopSessionStatus.BannerEvent(banner, since, now) == true
+            && DesktopSessionStatus.BannerEvent(restoredLookup, since, now) == false
+            && DesktopSessionStatus.BannerEvent(banner, now, now) == null
+            && DesktopSessionStatus.BannerEvent(banner.Replace("desktop_account_auth", "other"), since, now) == null,
+            "only a current local sign-in event updates the desktop warning");
+        SetDesktopWarning(original, true);
+        Verify(await CheckProfile(original) && !original.SignInRequired && original.DesktopUnavailable
+            && !HasAvailableQuota(original, now) && !other.DesktopUnavailable, "quota success cannot clear a desktop outage");
+        UpdateCheckedCard(original, store.AppliedIdentity());
+        Verify(Equals(ActivateButton.Content, L.T("Войти заново")) && ActivateButton.IsEnabled,
+            "sign-in recovery remains available");
+        UpdateLayout();
+        capture(this, Path.Combine(root, "unavailable.png"), 120);
+        SetDesktopWarning(original, false);
+        Verify(!original.DesktopUnavailable && !original.SignInRequired && original.Usage != null, "desktop sign-in recovered");
         Verify(!MarkDesktopRevoked(other, other.ProtectedAuth, stamp)
             && !MarkDesktopRevoked(original, original.ProtectedAuth, stamp.AddSeconds(-5))
             && !MarkDesktopRevoked(original, [], stamp), "a late failure cannot invalidate a different sign-in");

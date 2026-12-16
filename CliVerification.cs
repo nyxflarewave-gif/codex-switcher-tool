@@ -100,9 +100,30 @@ public partial class MainWindow
         finally { view.Close(); }
     }
 
+    internal static async Task VerifyEmptyInstall(string folder)
+    {
+        var view = SetupTestWindow(Path.Combine(folder, Guid.NewGuid().ToString("N")));
+        view.cliTest = new(folder, token => CodexRuntime.Check(token), _ => throw new InvalidOperationException("unexpected prompt"));
+        try
+        {
+            view.Show();
+            view.UpdateLayout();
+            Verify(view.FirstSetupButton.IsVisible && view.store.Profiles.Count == 0, "empty home offers setup");
+            Click(view.FirstSetupButton);
+            for (var i = 0; i < 300 && view.setupCheck != null; i++) await Task.Delay(50);
+            Verify(view.InstallCliButton.IsVisible && view.InstallDesktopButton.IsVisible && view.RuntimeRefreshButton.IsEnabled
+                && view.CliStatus.Text == L.T("Не найден"), "clean machine detects both missing components");
+            Click(view.RuntimeCloseButton);
+            Verify(view.MainArea.IsEnabled && !File.Exists(view.store.ActivePath), "close setup on a clean machine");
+            File.WriteAllText(Path.Combine(folder, "empty-result.json"),
+                JsonSerializer.Serialize(new { Pass = true, Desktop = false, Cli = false, FirstRunSetup = true }));
+        }
+        finally { view.Close(); }
+    }
+
     // Opt-in check with an installed official CLI. Cancel at the validated prompt, without opening
     // a browser, touching the Windows clipboard or importing an account.
-    internal static async Task VerifyLiveCli(string folder)
+    internal static async Task VerifyLiveCli(string folder, System.Text.Json.Nodes.JsonObject sample)
     {
         var path = Path.Combine(folder, Guid.NewGuid().ToString("N"));
         var view = SetupTestWindow(path);
@@ -130,17 +151,44 @@ public partial class MainWindow
             Verify(view.CliReady.IsVisible && view.CliStatus.Text == normal.Version, "setup version");
             Click(view.RuntimeCloseButton);
             Click(view.AddAccountButton);
+            Verify(!view.LoginDetailsButton.IsVisible, "new sign-in never offers another card's details");
+            Click(view.CloseImportButton);
+            var profile = view.store.Add(sample);
+            var saved = new ProfileNotes("demo@example.test", "FixturePassword", "mail@example.test",
+                "FixtureMailPassword", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+            view.store.SaveNotes(profile, saved);
+            view.selected = profile;
+            view.Render();
+            Click(view.ReplaceButton);
             Click(view.CopyLoginLinkButton);
             Click(view.CopyLoginLinkButton);
             var task = view.loginTask ?? throw new InvalidOperationException("No login started");
             var done = await Task.WhenAny(copied.Task, task, Task.Delay(65000));
             Verify(done == copied.Task && await copied.Task && copies == 1 && checks == 2, "one validated link from the working CLI");
+            var link = view.browserLink;
+            var login = view.browserLogin;
+            Click(view.LoginDetailsButton);
+            view.UpdateLayout();
+            Verify(view.loginDetailsOpen && view.notesProfile == profile && view.ReadNotesFields() == saved &&
+                !view.MainArea.IsEnabled && !view.SaveNotesButton.IsVisible, "correct saved fields during real CLI login");
+            Click(view.NotesCodeButton);
+            view.UpdateLayout();
+            Verify(view.NotesCodeRow.IsVisible && view.notesKey != null, "local test code is visible");
+            Verify(!task.IsCompleted, "waiting for the browser during code display");
+            Click(view.ReturnToLoginButton);
+            Verify(view.ImportOverlay.IsVisible && !view.MainArea.IsEnabled && view.browserLogin == login &&
+                login != null && !login.IsCancellationRequested && view.browserLink == link && view.ReadNotesFields().IsEmpty &&
+                view.notesKey == null && !task.IsCompleted && checks == 2 && copies == 1, "same prompt survives notes");
+            Click(view.CopyLoginLinkButton);
+            Verify(view.browserLink == link && copies == 2 && checks == 2 && view.loginTask == task, "recopy the same address");
             Click(view.CloseImportButton);
             await task.WaitAsync(TimeSpan.FromSeconds(8));
-            Verify(view.browserLogin == null && view.store.Profiles.Count == 0 && !File.Exists(Path.Combine(home, "auth.json"))
+            Verify(view.browserLogin == null && view.browserLink == null && view.store.Profiles.Count == 1
+                && ProfileStore.OpenNotes(profile) == saved && !File.Exists(Path.Combine(home, "auth.json"))
                 && !File.Exists(view.store.ActivePath), "cancel before sign-in");
             File.WriteAllText(Path.Combine(folder, "cli-result.json"), JsonSerializer.Serialize(new
-            { Pass = true, Version = normal.Version, normal.Desktop, Copies = copies, Recovered = true, Cancelled = true,
+            { Pass = true, Version = normal.Version, normal.Desktop, Prompts = checks - 1, Copies = copies,
+                NotesRoundTrip = true, Recovered = true, Cancelled = true,
                 PackageDiscovery = Path.GetFileName(normal.Executable) == "codex-x86_64-pc-windows-msvc.exe" }));
         }
         finally

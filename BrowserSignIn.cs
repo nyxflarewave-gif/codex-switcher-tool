@@ -40,7 +40,9 @@ internal static class BrowserSignIn
     {
         string? email = null;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-        await RunInDirectory(CodexLocation.Home, false, null, deadline.Token, value => email = value);
+        var cli = await CodexRuntime.Check(deadline.Token);
+        if (cli.Executable == null) return null;
+        await RunInDirectory(CodexLocation.Home, false, null, deadline.Token, value => email = value, cli.Executable);
         return email;
     }
 

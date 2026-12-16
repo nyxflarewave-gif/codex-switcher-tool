@@ -363,6 +363,9 @@
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock x:Name="SystemAccount" TextAlignment="Center" FontWeight="SemiBold" MaxWidth="610" TextTrimming="CharacterEllipsis" Margin="0,0,0,7" Visibility="Collapsed" />
                             <TextBlock Text="{local:Tr Key='Нажмите «+ Добавить» для входа.'}" Style="{StaticResource Caption}" />
+                            <Button x:Name="FirstSetupButton" Content="{local:Tr Key='Установка Codex &amp; CLI'}"
+                                    HorizontalAlignment="Center" Style="{StaticResource ButtonBase}" Height="29" Margin="0,10,0,0"
+                                    Click="ShowRuntimeSetup" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -527,12 +530,21 @@
                 </Border>
             </Border>
 
-            <Border x:Name="ImportOverlay" Visibility="Collapsed" Background="#CC101211" CornerRadius="17">
+            <Border x:Name="ImportOverlay" Visibility="Collapsed" Background="#CC101211" CornerRadius="17" KeyboardNavigation.TabNavigation="Cycle">
                 <Border Width="524" Background="#1A1D1B" BorderBrush="#373D38" BorderThickness="1" CornerRadius="14" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,9">
                             <Button x:Name="CloseImportButton" DockPanel.Dock="Right" Style="{StaticResource DialogClose}" Content=" " Click="CancelImport" AutomationProperties.Name="{local:Tr Key='Закрыть добавление'}" />
-                            <TextBlock x:Name="ImportTitle" Text="{local:Tr Key='Добавить аккаунт'}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button x:Name="LoginDetailsButton" DockPanel.Dock="Right" Style="{StaticResource ButtonBase}" Height="28" Padding="10,0"
+                                    Margin="8,0,7,0" Visibility="Collapsed" Click="OpenLoginDetails" AutomationProperties.Name="{local:Tr Key='Данные аккаунта'}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource Accent}" StrokeThickness="1.25"
+                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"
+                                          Data="M11 2.5 A3.5 3.5 0 1 1 8.5 8.5 L6 11 H4 V13 H1.5 V10.5 L7.5 4.5 A3.5 3.5 0 0 1 11 2.5 Z M11.5 5.5 L12 5.5" />
+                                    <TextBlock Text="{local:Tr Key='Данные аккаунта'}" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="ImportTitle" Text="{local:Tr Key='Добавить аккаунт'}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                         <StackPanel x:Name="SignInMethods" Orientation="Horizontal" Margin="0,0,0,12">
                             <Button x:Name="BrowserLoginButton" Content="{local:Tr Key='Войти через Codex'}" Style="{StaticResource Primary}" Click="StartBrowserLogin" Margin="0,0,8,0" />
@@ -633,7 +645,8 @@
                         </DockPanel>
                         <DockPanel Margin="0,10,0,0">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="{local:Tr Key='Отмена'}" Style="{StaticResource ButtonBase}" Click="CloseProfileNotes" Margin="0,0,7,0" />
+                            <Button x:Name="CancelNotesButton" Content="{local:Tr Key='Отмена'}" Style="{StaticResource ButtonBase}" Click="CloseProfileNotes" Margin="0,0,7,0" />
+                            <Button x:Name="ReturnToLoginButton" Content="{local:Tr Key='Вернуться ко входу'}" Style="{StaticResource Primary}" Click="CloseProfileNotes" Visibility="Collapsed" />
                             <Button x:Name="SaveNotesButton" Content="{local:Tr Key='Сохранить'}" Style="{StaticResource Primary}" Click="SaveProfileNotes" />
                         </StackPanel>
                         <TextBlock x:Name="NotesStatus" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,9,0" AutomationProperties.LiveSetting="Polite" />

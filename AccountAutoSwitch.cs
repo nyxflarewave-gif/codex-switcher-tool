@@ -803,6 +803,6 @@ public partial class MainWindow
         && !ResetSinceCheck(usage, usage.Short, now) && !ResetSinceCheck(usage, usage.Week, now);
 
     private static UsageInfo? RecentUsage(Profile profile, DateTimeOffset now) =>
-        !profile.SignInRequired && profile.Problem is null && profile.Usage is { } usage
+        !profile.SignInRequired && !profile.DesktopUnavailable && profile.Problem is null && profile.Usage is { } usage
             && usage.CheckedAt <= now && usage.CheckedAt >= now - QuotaMaxAge ? usage : null;
 }

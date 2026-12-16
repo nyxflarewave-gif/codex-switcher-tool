@@ -48,6 +48,9 @@ If CLI is missing, the app offers setup. Confirming starts WinGet with package a
 
 ### Troubleshooting
 
+- **New PC.** Open **Codex & CLI setup** from the empty account list. You can install either component separately. If WinGet is unavailable, see [App Installer](https://learn.microsoft.com/windows/package-manager/winget/). Click **Check again** after installation.
+- **Account details.** When updating a profile, copy the link, open it in your browser and choose **Account details** in Switcher Tool. Copy a saved login, password or code. **Back to sign-in** keeps the original sign-in request open. Closing the sign-in window cancels it.
+- **Sign-in issue.** Codex reported an unavailable session. Check your connection. If the warning persists, click **Sign in again**.
 - **Missing account.** Check your Codex sign-in and **Import from Codex**. Restart both apps after changing `CODEX_HOME`.
 - **Dash.** Click **Check**. If only a weekly quota is reported, the five-hour balance remains unknown.
 - **Sign in.** Click **Sign in again** on the card and use the same account. Quotas reappear after a successful check.

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 
 namespace SwitcherTool;
 
@@ -51,6 +52,50 @@ internal static class CodexRuntime
         catch (Exception error) when (DiscoveryError(error)) { return []; }
     }
 
+    internal static IEnumerable<string> PackageRoots(string local, string programs)
+    {
+        yield return Path.Combine(local, "Microsoft", "WinGet", "Packages");
+        if (Path.IsPathFullyQualified(programs)) yield return Path.Combine(programs, "WinGet", "Packages");
+        var settings = Path.Combine(local, "Packages", "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "LocalState", "settings.json");
+        string[] custom;
+        try
+        {
+            if (!File.Exists(settings) || new FileInfo(settings).Length > 512 * 1024) yield break;
+            using var doc = JsonDocument.Parse(File.ReadAllText(settings), new JsonDocumentOptions
+                { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("installBehavior", out var behavior)
+                || behavior.ValueKind != JsonValueKind.Object) yield break;
+            custom = new[] { "portablePackageUserRoot", "portablePackageMachineRoot" }
+                .Select(key => behavior.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+                    ? Environment.ExpandEnvironmentVariables(value.GetString()!) : "")
+                .Where(path => Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\")).ToArray();
+        }
+        catch (Exception error) when (DiscoveryError(error) || error is JsonException) { yield break; }
+        foreach (var root in custom) yield return root;
+    }
+
+    internal static IEnumerable<string> PortableCommands(IEnumerable<string> roots)
+    {
+        foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var package in Subfolders(root, "OpenAI.Codex_*"))
+                foreach (var arch in new[] { "x86_64", "aarch64" })
+                    yield return Path.Combine(package, $"codex-{arch}-pc-windows-msvc.exe");
+    }
+
+    private static IEnumerable<string> SearchPaths()
+    {
+        foreach (var scope in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine })
+        {
+            string? path;
+            try { path = Environment.GetEnvironmentVariable("PATH", scope); }
+            catch (Exception error) when (DiscoveryError(error)) { continue; }
+            if (!string.IsNullOrEmpty(path))
+                foreach (var item in path.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                    yield return Environment.ExpandEnvironmentVariables(item);
+        }
+    }
+
     private static IEnumerable<string> Locations(string? bundled)
     {
         if (bundled != null) yield return bundled;
@@ -60,9 +105,8 @@ internal static class CodexRuntime
         var winget = Path.Combine(local, "Microsoft", "WinGet");
         yield return Path.Combine(winget, "Links", "codex.exe");
         // Portable WinGet packages can be available before the alias / PATH is refreshed.
-        foreach (var package in Subfolders(Path.Combine(winget, "Packages"), "OpenAI.Codex_*"))
-            foreach (var arch in new[] { "x86_64", "aarch64" })
-                yield return Path.Combine(package, $"codex-{arch}-pc-windows-msvc.exe");
+        var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        foreach (var exe in PortableCommands(PackageRoots(local, programs))) yield return exe;
         var runtimes = Path.Combine(local, "OpenAI", "Codex", "bin");
         yield return Path.Combine(runtimes, "codex.exe");
         foreach (var path in Subfolders(runtimes)) yield return Path.Combine(path, "codex.exe");
@@ -76,7 +120,7 @@ internal static class CodexRuntime
                 foreach (var sub in new[] { "bin", "codex" })
                     yield return Path.Combine(root, "vendor", architecture + "-pc-windows-msvc", sub, "codex.exe");
         }
-        foreach (var path in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+        foreach (var path in SearchPaths().Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var directory = path.Trim().Trim('"');
             if (!Path.IsPathFullyQualified(directory) || directory.StartsWith(@"\\")
